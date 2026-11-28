@@ -1,9 +1,31 @@
--- Hide product and sale-line cost prices from direct authenticated reads.
--- Owners and staff share the authenticated role, so column grants cannot
--- distinguish them. Cost is returned only by owner-checked functions.
+-- Hide product and sale-line cost prices from direct reads.
+-- Table-level SELECT still allows every column, so a column revoke alone is not enough.
+-- Remove table SELECT and grant only the non-cost columns. Owners get cost through checked functions.
 
-revoke select (cost_price) on table public.products from public, anon, authenticated;
-revoke select (cost_price) on table public.sale_items from public, anon, authenticated;
+revoke select on table public.products from public, anon, authenticated;
+revoke select on table public.sale_items from public, anon, authenticated;
+
+grant select (
+  id,
+  business_id,
+  name,
+  price,
+  stock,
+  low_stock_at,
+  image_url,
+  description,
+  category,
+  created_at
+) on table public.products to anon, authenticated;
+
+grant select (
+  id,
+  sale_id,
+  product_id,
+  name,
+  quantity,
+  price
+) on table public.sale_items to authenticated;
 
 create or replace function public.get_owner_products(p_business_id uuid)
 returns setof public.products
