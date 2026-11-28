@@ -88,11 +88,21 @@ export async function getTodayProfit(day: Date | string = new Date()) {
   const supabase = await createServerSupabase();
   const { data } = await supabase
     .from("sales")
-    .select("total, status, sale_items(quantity, cost_price)")
+    .select("id, total, status")
     .eq("business_id", business.id)
     .gte("created_at", start.toISOString())
     .lt("created_at", end.toISOString());
-  const summary = summarizeSales((data ?? []).filter((sale) => sale.status !== "voided"));
+  const sales = (data ?? []).filter((sale) => sale.status !== "voided");
+  let items: { sale_id: string; quantity: number; cost_price: number | null }[] = [];
+  if (business.role === "owner") {
+    const { data: costs } = await supabase.rpc("get_owner_sale_item_costs", { p_business_id: business.id });
+    items = costs ?? [];
+  }
+  const withCosts = sales.map((sale) => ({
+    ...sale,
+    sale_items: items.filter((item) => item.sale_id === sale.id),
+  }));
+  const summary = summarizeSales(withCosts);
   return { revenue: summary.revenue, cogs: summary.cogs, missingUnits: summary.missingUnits };
 }
 

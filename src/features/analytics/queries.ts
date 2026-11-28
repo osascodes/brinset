@@ -4,7 +4,7 @@ import { getProducts } from "@/features/inventory/queries";
 import { addDateKey, lagosDateKey, lagosDayRange, monthEndKey, monthStartKey, weekStartKey } from "@/lib/dates";
 import { netProfit, summarizeSales } from "@/features/finance/math";
 
-type SaleItem = { name: string; quantity: number; price: number; cost_price: number | null };
+type SaleItem = { sale_id?: string; name: string; quantity: number; price: number; cost_price: number | null };
 type Sale = { id: string; total: number; created_at: string; sale_items: SaleItem[] | null };
 type Expense = { amount: number; created_at: string };
 
@@ -89,7 +89,7 @@ export async function getAnalytics(from?: string, to?: string, range?: string) {
   const [{ data: sales }, { data: expenses }, products] = await Promise.all([
     supabase
       .from("sales")
-      .select("id, total, created_at, status, sale_items(name, quantity, price, cost_price)")
+      .select("id, total, created_at, status, sale_items(name, quantity, price)")
       .eq("business_id", business.id)
       .gte("created_at", fetchStart.toISOString()),
     supabase
@@ -100,7 +100,17 @@ export async function getAnalytics(from?: string, to?: string, range?: string) {
     getProducts(),
   ]);
 
-  const rows = ((sales ?? []) as (Sale & { status?: string })[]).filter((sale) => sale.status !== "voided");
+  const { data: costs } = await supabase.rpc("get_owner_sale_item_costs", { p_business_id: business.id });
+  const costsBySale = new Map<string, SaleItem[]>();
+  for (const item of (costs ?? []) as SaleItem[]) {
+    if (!item.sale_id) continue;
+    const list = costsBySale.get(item.sale_id) ?? [];
+    list.push(item);
+    costsBySale.set(item.sale_id, list);
+  }
+  const rows = ((sales ?? []) as (Sale & { status?: string; sale_items?: SaleItem[] | null })[])
+    .filter((sale) => sale.status !== "voided")
+    .map((sale) => ({ ...sale, sale_items: costsBySale.get(sale.id) ?? sale.sale_items ?? [] }));
   const expenseRows = (expenses ?? []) as Expense[];
   const weekSales = sumSales(rows, weekRange.from, weekRange.to);
   const monthSales = sumSales(rows, monthRange.from, monthRange.to);

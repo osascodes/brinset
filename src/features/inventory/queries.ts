@@ -1,20 +1,34 @@
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getCurrentBusiness } from "@/features/business/queries";
 
-export async function getProducts() {
+export type ProductRow = {
+  id: string;
+  name: string;
+  price: number;
+  stock: number;
+  low_stock_at: number;
+  image_url?: string | null;
+  description?: string | null;
+  category?: string | null;
+  cost_price?: number | null;
+};
+
+export async function getProducts(): Promise<ProductRow[]> {
   const business = await getCurrentBusiness();
   if (!business) return [];
 
   const supabase = await createServerSupabase();
+  if (business.role === "owner") {
+    const { data } = await supabase.rpc("get_owner_products", { p_business_id: business.id });
+    return (data ?? []) as ProductRow[];
+  }
+
   const { data } = await supabase
     .from("products")
-    .select("id, name, price, cost_price, stock, low_stock_at, image_url, description, category")
+    .select("id, name, price, stock, low_stock_at, image_url, description, category")
     .eq("business_id", business.id)
     .order("created_at", { ascending: false });
-
-  const products = data ?? [];
-  if (business.role === "owner") return products;
-  return products.map(({ cost_price: _cost, ...product }) => product);
+  return (data ?? []) as ProductRow[];
 }
 
 export async function getLowStockCount() {
