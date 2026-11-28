@@ -82,3 +82,22 @@ $$;
 
 revoke all on function public.get_owner_sale_item_costs(uuid) from public, anon;
 grant execute on function public.get_owner_sale_item_costs(uuid) to authenticated;
+
+
+-- Public storefront can read shop display fields, not owner or billing columns.
+revoke select on table public.businesses from anon;
+grant select (
+  id,
+  name,
+  phone,
+  category,
+  slug,
+  logo_url,
+  instagram,
+  tiktok,
+  website,
+  hero_url,
+  store_headline,
+  store_description,
+  address
+) on table public.businesses to anon;
