@@ -32,8 +32,10 @@ export default function PlanCard({
   };
 
   return (
-    <div className="mt-6 rounded-2xl border border-zinc-200 bg-white p-5">
-      <p className="text-sm text-zinc-400">Plan</p>
+    <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+      <h2 className="text-base font-semibold text-zinc-950">Subscription & Plan</h2>
+      <p className="mt-1 text-sm text-zinc-500">Your current plan and how to change it.</p>
+      <p className="mt-4 text-sm text-zinc-500">Current plan</p>
       <p className="mt-1 text-lg font-semibold text-zinc-950">{label}</p>
       {plan !== "starter" && plan !== "pro" && daysLeft !== null ? (
         <p className="mt-1 text-sm text-zinc-600">{daysLeft} days of Pro left on the free trial</p>

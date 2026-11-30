@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { updateBusinessAction } from "@/features/business/actions";
@@ -24,6 +24,15 @@ type Business = {
   website?: string | null;
 };
 
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-zinc-600">{label}</Label>
+      {children}
+    </div>
+  );
+}
+
 export default function BusinessEditor({ business }: { business: Business }) {
   const router = useRouter();
   const [errorMessage, setErrorMessage] = useState("");
@@ -33,7 +42,7 @@ export default function BusinessEditor({ business }: { business: Business }) {
 
   return (
     <form
-      className="mt-6 space-y-3 rounded-2xl border border-zinc-200 bg-white p-5"
+      className="space-y-6"
       action={async (formData) => {
         setErrorMessage("");
         setSaved(false);
@@ -51,63 +60,69 @@ export default function BusinessEditor({ business }: { business: Business }) {
         }
       }}
     >
-      <h2 className="font-semibold text-zinc-950">Shop details</h2>
-      <p className="text-sm text-zinc-400">Current link</p>
-      <Link href={`/store/${slug}`} className="inline-flex text-sm text-violet-300">/store/{slug}</Link>
-      <div className="flex gap-3">
-        {business.logo_url ? <img src={business.logo_url} alt="" className="h-16 w-16 rounded-2xl object-cover" /> : null}
-        {business.hero_url ? <img src={business.hero_url} alt="" className="h-16 w-28 rounded-2xl object-cover" /> : null}
-      </div>
-      {errorMessage ? <p className="text-sm text-red-400">{errorMessage}</p> : null}
-      <div className="space-y-1.5">
-        <Label className="text-zinc-600">Logo</Label>
-        <Input name="logo" type="file" accept="image/*" />
-      </div>
-      <div className="space-y-1.5">
-        <Label className="text-zinc-600">Hero image, optional</Label>
-        <Input name="hero" type="file" accept="image/*" />
-      </div>
-      <div className="space-y-1.5">
-        <Label className="text-zinc-600">Store headline</Label>
-        <Input name="store_headline" defaultValue={business.store_headline || ""} placeholder="Shop Solo Gadgets" />
-      </div>
-      <div className="space-y-1.5">
-        <Label className="text-zinc-600">Store description</Label>
-        <Input name="store_description" defaultValue={business.store_description || ""} placeholder="Gadgets and accessories, ready to order." />
-      </div>
-      <div className="space-y-1.5">
-        <Label className="text-zinc-600">Business name</Label>
-        <Input name="name" defaultValue={business.name} required />
-      </div>
-      <div className="space-y-1.5">
-        <Label className="text-zinc-600">Phone</Label>
-        <Input name="phone" defaultValue={business.phone} required />
-      </div>
-      <div className="space-y-1.5">
-        <Label className="text-zinc-600">Address, optional</Label>
-        <Input name="address" defaultValue={business.address || ""} placeholder="12 Allen Avenue, Ikeja" />
-      </div>
-      <div className="space-y-1.5">
-        <Label className="text-zinc-600">Category</Label>
-        <select name="category" defaultValue={business.category} className="h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-950">
-          {businessCategories.map((category) => (
-            <option key={category} value={category}>{category}</option>
-          ))}
-        </select>
-      </div>
-      <div className="space-y-1.5">
-        <Label className="text-zinc-600">Instagram</Label>
-        <Input name="instagram" defaultValue={business.instagram || ""} placeholder="https://instagram.com/yourshop" />
-      </div>
-      <div className="space-y-1.5">
-        <Label className="text-zinc-600">TikTok</Label>
-        <Input name="tiktok" defaultValue={business.tiktok || ""} placeholder="https://tiktok.com/@yourshop" />
-      </div>
-      <div className="space-y-1.5">
-        <Label className="text-zinc-600">Website</Label>
-        <Input name="website" defaultValue={business.website || ""} placeholder="https://yourshop.com" />
-      </div>
-      <Button type="submit" className="w-full bg-[#635BFF] text-white hover:opacity-90" disabled={pending}>{pending ? "Saving..." : saved ? "Saved" : "Save shop details"}</Button>
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5">
+        <h2 className="text-base font-semibold text-zinc-950">Business Profile</h2>
+        <p className="mt-1 text-sm text-zinc-500">The shop details used across Brinset and your storefront link.</p>
+        <div className="mt-4 space-y-3">
+          <Field label="Business name">
+            <Input name="name" defaultValue={business.name} required />
+          </Field>
+          <Field label="Phone number">
+            <Input name="phone" defaultValue={business.phone} required />
+          </Field>
+          <Field label="Shop address">
+            <Input name="address" defaultValue={business.address || ""} placeholder="12 Allen Avenue, Ikeja" />
+          </Field>
+          <Field label="Business category">
+            <select name="category" defaultValue={business.category} className="h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-950">
+              {businessCategories.map((category) => (
+                <option key={category} value={category}>{category}</option>
+              ))}
+            </select>
+          </Field>
+          <div>
+            <p className="text-sm text-zinc-500">Storefront link</p>
+            <Link href={`/store/${slug}`} className="mt-1 inline-flex text-sm font-medium text-[#635BFF]">/store/{slug}</Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5">
+        <h2 className="text-base font-semibold text-zinc-950">Storefront</h2>
+        <p className="mt-1 text-sm text-zinc-500">What customers see on your public shop.</p>
+        <div className="mt-4 space-y-3">
+          <div className="flex gap-3">
+            {business.logo_url ? <img src={business.logo_url} alt="Store logo" className="h-16 w-16 rounded-2xl object-cover" /> : null}
+            {business.hero_url ? <img src={business.hero_url} alt="Store hero" className="h-16 w-28 rounded-2xl object-cover" /> : null}
+          </div>
+          <Field label="Store logo">
+            <Input name="logo" type="file" accept="image/*" />
+          </Field>
+          <Field label="Hero image, optional">
+            <Input name="hero" type="file" accept="image/*" />
+          </Field>
+          <Field label="Hero headline">
+            <Input name="store_headline" defaultValue={business.store_headline || ""} placeholder="Shop Solo Gadgets" />
+          </Field>
+          <Field label="Hero description">
+            <Input name="store_description" defaultValue={business.store_description || ""} placeholder="Gadgets and accessories, ready to order." />
+          </Field>
+          <Field label="Instagram">
+            <Input name="instagram" defaultValue={business.instagram || ""} placeholder="https://instagram.com/yourshop" />
+          </Field>
+          <Field label="TikTok">
+            <Input name="tiktok" defaultValue={business.tiktok || ""} placeholder="https://tiktok.com/@yourshop" />
+          </Field>
+          <Field label="Website">
+            <Input name="website" defaultValue={business.website || ""} placeholder="https://yourshop.com" />
+          </Field>
+        </div>
+      </section>
+
+      {errorMessage ? <p className="text-sm text-red-500">{errorMessage}</p> : null}
+      <Button type="submit" className="h-11 w-full bg-[#635BFF] text-white hover:opacity-90" disabled={pending}>
+        {pending ? "Saving..." : saved ? "Saved" : "Save shop details"}
+      </Button>
     </form>
   );
 }
