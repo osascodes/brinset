@@ -1,31 +1,100 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+async function checkNetworkReachable(signal: AbortSignal): Promise<boolean> {
+  try {
+    const res = await fetch("/manifest.webmanifest", {
+      method: "HEAD",
+      cache: "no-store",
+      signal,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 export default function OfflineReady() {
   const [offline, setOffline] = useState(false);
   const [back, setBack] = useState(false);
+  const wasOfflineRef = useRef(false);
+  const backTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     }
-    const update = () => {
-      const now = !navigator.onLine;
-      setOffline((was) => {
-        if (was && !now) {
-          setBack(true);
-          window.setTimeout(() => setBack(false), 2500);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let probeController: AbortController | null = null;
+
+    const verifyAndSetOffline = async () => {
+      if (navigator.onLine) {
+        setOffline(false);
+        wasOfflineRef.current = false;
+        return;
+      }
+
+      probeController?.abort();
+      const controller = new AbortController();
+      probeController = controller;
+      const timeout = window.setTimeout(() => controller.abort(), 2500);
+
+      try {
+        const reachable = await checkNetworkReachable(controller.signal);
+        if (!active || probeController !== controller) return;
+        if (!reachable && !navigator.onLine) {
+          wasOfflineRef.current = true;
+          setOffline(true);
+        } else {
+          wasOfflineRef.current = false;
+          setOffline(false);
         }
-        return now;
-      });
+      } finally {
+        window.clearTimeout(timeout);
+      }
     };
-    update();
-    window.addEventListener("online", update);
-    window.addEventListener("offline", update);
+
+    const goOffline = () => {
+      void verifyAndSetOffline();
+    };
+
+    const goOnline = () => {
+      probeController?.abort();
+      probeController = null;
+      setOffline(false);
+      if (wasOfflineRef.current) {
+        wasOfflineRef.current = false;
+        setBack(true);
+        if (backTimerRef.current !== null) {
+          window.clearTimeout(backTimerRef.current);
+        }
+        backTimerRef.current = window.setTimeout(() => {
+          setBack(false);
+          backTimerRef.current = null;
+        }, 2500);
+      }
+    };
+
+    // Only probe initial state if navigator.onLine claims false (prevents false
+    // positives on public pages while preserving cold-load offline detection)
+    if (!navigator.onLine) {
+      void verifyAndSetOffline();
+    }
+
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
     return () => {
-      window.removeEventListener("online", update);
-      window.removeEventListener("offline", update);
+      active = false;
+      probeController?.abort();
+      if (backTimerRef.current !== null) {
+        window.clearTimeout(backTimerRef.current);
+      }
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
     };
   }, []);
 

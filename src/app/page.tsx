@@ -1,7 +1,10 @@
+"use client";
+
 import Link from "next/link";
 import Navbar from "@/components/navbar";
 import PwaLaunch from "@/components/PwaLaunch";
 import FaqList from "@/components/marketing/FaqList";
+import { useEffect, useRef, useState, useCallback } from "react";
 import {
   ShoppingCart,
   Package,
@@ -16,13 +19,69 @@ import {
   CheckCircle2,
   ArrowRight,
   Star,
-  Link as LinkIcon,
-  Wallet,
 } from "lucide-react";
 
 /* ─────────────────────────────────────────────────────────────────
-   TOOLS — 8 capabilities shown after hero (like reference image 2)
-   Each has its own distinct icon color matching the reference.
+   PERIOD DATA for dashboard preview
+───────────────────────────────────────────────────────────────── */
+const PERIODS = ["Today", "This week", "This month"] as const;
+type Period = (typeof PERIODS)[number];
+
+const periodData: Record<
+  Period,
+  {
+    sales: string;
+    salesChange: string;
+    orders: string;
+    ordersChange: string;
+    products: string;
+    customers: string;
+    expenses: string;
+    profit: string;
+    profitChange: string;
+    bars: number[];
+  }
+> = {
+  Today: {
+    sales: "₦68,000",
+    salesChange: "+5%",
+    orders: "5",
+    ordersChange: "↑ 2%",
+    products: "156",
+    customers: "297",
+    expenses: "₦12,000",
+    profit: "₦56,000",
+    profitChange: "+8%",
+    bars: [18, 30, 42, 24, 36, 48, 56],
+  },
+  "This week": {
+    sales: "₦482,000",
+    salesChange: "+12%",
+    orders: "38",
+    ordersChange: "↑ 8%",
+    products: "156",
+    customers: "297",
+    expenses: "₦120,000",
+    profit: "₦362,000",
+    profitChange: "+142%",
+    bars: [28, 48, 34, 62, 42, 78, 58],
+  },
+  "This month": {
+    sales: "₦1,840,000",
+    salesChange: "+31%",
+    orders: "142",
+    ordersChange: "↑ 24%",
+    products: "156",
+    customers: "1.1k",
+    expenses: "₦460,000",
+    profit: "₦1,380,000",
+    profitChange: "+88%",
+    bars: [45, 62, 38, 80, 55, 92, 72],
+  },
+};
+
+/* ─────────────────────────────────────────────────────────────────
+   TOOLS — 8 capabilities shown after hero
 ───────────────────────────────────────────────────────────────── */
 const tools = [
   {
@@ -84,15 +143,17 @@ const tools = [
 ];
 
 /* ─────────────────────────────────────────────────────────────────
-   HUB nodes for "Everything works together"
+   HUB nodes for "Everything works together" — 8 capabilities
 ───────────────────────────────────────────────────────────────── */
 const hubNodes = [
-  { label: "Sales",     icon: ShoppingCart, angle: -60,  color: "#635BFF", bg: "#F0EFFF" },
-  { label: "Inventory", icon: Package,      angle:   0,  color: "#F97316", bg: "#FFF3EA" },
-  { label: "Orders",    icon: Truck,        angle:  60,  color: "#3B82F6", bg: "#EFF6FF" },
-  { label: "Customers", icon: Users,        angle: 120,  color: "#8B5CF6", bg: "#F5F3FF" },
-  { label: "Receipts",  icon: Receipt,      angle: 180,  color: "#14B8A6", bg: "#F0FDFB" },
-  { label: "Analytics", icon: BarChart3,    angle: 240,  color: "#635BFF", bg: "#F0EFFF" },
+  { label: "Online Storefront",  icon: Store,      color: "#EC4899", bg: "#FDF2F8" },
+  { label: "Instant Checkout",   icon: CreditCard, color: "#10B981", bg: "#F0FDF4" },
+  { label: "Smart Inventory",    icon: Package,    color: "#F97316", bg: "#FFF3EA" },
+  { label: "Order Tracking",     icon: Truck,      color: "#3B82F6", bg: "#EFF6FF" },
+  { label: "Debt Ledger",        icon: BookOpen,   color: "#F59E0B", bg: "#FFFBEB" },
+  { label: "Business Analytics", icon: BarChart3,  color: "#635BFF", bg: "#F0EFFF" },
+  { label: "Receipt Management", icon: Receipt,    color: "#14B8A6", bg: "#F0FDFB" },
+  { label: "Profit Tracking",    icon: TrendingUp, color: "#635BFF", bg: "#F0EFFF" },
 ];
 
 /* ─────────────────────────────────────────────────────────────────
@@ -186,6 +247,74 @@ function Check({ purple }: { purple?: boolean }) {
    PAGE
 ═══════════════════════════════════════════════════════════════ */
 export default function Home() {
+  /* ── Dashboard period state ── */
+  const [period, setPeriod] = useState<Period>("This week");
+  const [animKey, setAnimKey] = useState(0);
+  const cycleTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  /* ── Orbit pause on hover (desktop pointer only so touch isn't stuck paused) ── */
+  const [orbitPaused, setOrbitPaused] = useState(false);
+
+  /* ── Period cycling every 4s ── */
+  const startCycle = useCallback(() => {
+    if (cycleTimerRef.current) clearInterval(cycleTimerRef.current);
+    cycleTimerRef.current = setInterval(() => {
+      setPeriod((prev) => {
+        const idx = PERIODS.indexOf(prev);
+        return PERIODS[(idx + 1) % PERIODS.length];
+      });
+      setAnimKey((k) => k + 1);
+    }, 4000);
+  }, []);
+
+  useEffect(() => {
+    startCycle();
+    return () => {
+      if (cycleTimerRef.current) clearInterval(cycleTimerRef.current);
+    };
+  }, [startCycle]);
+
+  const handlePeriodClick = () => {
+    setPeriod((prev) => {
+      const idx = PERIODS.indexOf(prev);
+      return PERIODS[(idx + 1) % PERIODS.length];
+    });
+    setAnimKey((k) => k + 1);
+    startCycle();
+  };
+
+  /* ── Scroll reveal ── */
+  useEffect(() => {
+    const elements = Array.from(document.querySelectorAll("[data-reveal]"));
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    if (prefersReduced || typeof IntersectionObserver === "undefined") {
+      elements.forEach((el) => el.classList.add("reveal-done"));
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting || entry.boundingClientRect.top < 0) {
+            entry.target.classList.add("reveal-done");
+            obs.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.05 }
+    );
+    elements.forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, []);
+
+  const data = periodData[period];
+
+  /* Stagger entrance helper using CSS keyframes (respects prefers-reduced-motion) */
+  const heroEnter = (delay: number): React.CSSProperties => ({
+    animation: `fade-up 0.55s ease ${delay}ms both`,
+  });
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-white text-zinc-900">
       <PwaLaunch />
@@ -208,49 +337,62 @@ export default function Home() {
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[1fr_1.1fr]">
           {/* Left copy */}
           <div className="text-center lg:text-left">
-            <Pill>All-in-one business management platform</Pill>
-
-            <h1 className="mt-5 text-[2.5rem] font-extrabold leading-[1.1] tracking-tight text-zinc-950 sm:text-5xl lg:text-[3.3rem]">
-              Your business{" "}
-              <span className="text-[#635BFF]">organised</span>{" "}
-              in one place
-            </h1>
-
-            <p className="mx-auto mt-5 max-w-md text-base leading-7 text-zinc-500 lg:mx-0">
-              Manage sales, inventory, orders, customers, and business
-              performance from one simple platform.
-            </p>
-
-            <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
-              <Link
-                href="/register"
-                className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-[#635BFF] px-8 text-sm font-semibold text-white shadow-lg shadow-[#635BFF]/25 transition hover:opacity-90 sm:w-auto"
-              >
-                Get started for free
-              </Link>
-              <button className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-lg border border-zinc-200 px-7 text-sm font-semibold text-zinc-700 transition hover:border-zinc-400 sm:w-auto">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 bg-white shadow-sm">
-                  <svg width="10" height="12" viewBox="0 0 10 12" fill="#635BFF">
-                    <path d="M0 0l10 6-10 6V0z" />
-                  </svg>
-                </span>
-                Watch demo
-              </button>
+            <div style={heroEnter(0)}>
+              <Pill>All-in-one business management platform</Pill>
             </div>
 
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-6 lg:justify-start">
-              {["No credit card required", "Set up in minutes", "14-day free trial"].map((t) => (
-                <span key={t} className="flex items-center gap-1.5 text-xs text-zinc-400">
-                  <CheckCircle2 size={13} className="text-[#635BFF]" strokeWidth={2.5} />
-                  {t}
-                </span>
-              ))}
+            <div style={heroEnter(80)}>
+              <h1 className="mt-5 text-[2.5rem] font-extrabold leading-[1.1] tracking-tight text-zinc-950 sm:text-5xl lg:text-[3.3rem]">
+                Your business{" "}
+                <span className="text-[#635BFF]">organised</span>{" "}
+                in one place
+              </h1>
+            </div>
+
+            <div style={heroEnter(160)}>
+              <p className="mx-auto mt-5 max-w-md text-base leading-7 text-zinc-500 lg:mx-0">
+                Manage sales, inventory, orders, customers, and business
+                performance from one simple platform.
+              </p>
+            </div>
+
+            <div style={heroEnter(240)}>
+              <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
+                <Link
+                  href="/register"
+                  className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-[#635BFF] px-8 text-sm font-semibold text-white shadow-lg shadow-[#635BFF]/25 transition hover:opacity-90 sm:w-auto"
+                >
+                  Get started for free
+                </Link>
+                <button
+                  type="button"
+                  className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-lg border border-zinc-200 px-7 text-sm font-semibold text-zinc-700 transition hover:border-zinc-400 sm:w-auto"
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 bg-white shadow-sm">
+                    <svg width="10" height="12" viewBox="0 0 10 12" fill="#635BFF">
+                      <path d="M0 0l10 6-10 6V0z" />
+                    </svg>
+                  </span>
+                  Watch demo
+                </button>
+              </div>
+            </div>
+
+            <div style={heroEnter(320)}>
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-6 lg:justify-start">
+                {["No credit card required", "Set up in minutes", "14-day free trial"].map((t) => (
+                  <span key={t} className="flex items-center gap-1.5 text-xs text-zinc-400">
+                    <CheckCircle2 size={13} className="text-[#635BFF]" strokeWidth={2.5} />
+                    {t}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
 
           {/* Right: Dashboard product screenshot */}
-          <div className="relative mx-auto w-full max-w-[620px]">
-            {/* Subtle purple blob behind the card */}
+          <div className="relative mx-auto w-full max-w-[620px]" style={heroEnter(140)}>
+            {/* Subtle purple blob */}
             <div
               aria-hidden
               className="absolute -right-6 -top-6 h-48 w-48 rounded-full opacity-30"
@@ -263,9 +405,14 @@ export default function Home() {
                 <div className="flex items-center gap-2">
                   <img src="/brinset-logo.png" alt="Brinset" className="h-5 w-auto" />
                 </div>
-                <span className="rounded border border-zinc-200 bg-white px-2 py-0.5 text-[10px] text-zinc-400">
-                  This week ▾
-                </span>
+                <button
+                  type="button"
+                  onClick={handlePeriodClick}
+                  aria-label={`Change preview period (${period})`}
+                  className="rounded border border-zinc-200 bg-white px-2 py-0.5 text-[10px] text-zinc-500 hover:border-zinc-300 cursor-pointer transition-colors"
+                >
+                  {period} ▾
+                </button>
               </div>
 
               <div className="flex" style={{ height: 370 }}>
@@ -287,9 +434,19 @@ export default function Home() {
 
                 {/* Main panel */}
                 <div className="flex-1 overflow-hidden p-5">
-                  <div className="flex items-start justify-between">
+                  <div className="flex items-start justify-between" style={heroEnter(200)}>
                     <div>
-                      <p className="text-sm font-bold text-zinc-900">Good morning 👋</p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-bold text-zinc-900">Good morning 👋</p>
+                        {/* Subtle pulsing green status dot beside Good morning */}
+                        <span className="relative flex h-2 w-2 items-center justify-center" aria-hidden="true">
+                          <span
+                            className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"
+                            style={{ animation: "live-pulse 2s ease-in-out infinite" }}
+                          />
+                          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                        </span>
+                      </div>
                       <p className="text-[11px] text-zinc-400">Here&apos;s what&apos;s happening in your business today</p>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -297,61 +454,81 @@ export default function Home() {
                     </div>
                   </div>
 
-                  {/* KPI cards */}
-                  <div className="mt-3 grid grid-cols-3 gap-2">
+                  {/* KPI row 1 — staggered entrance + smooth value transition */}
+                  <div className="mt-3 grid grid-cols-3 gap-2" style={heroEnter(280)}>
                     {[
-                      { label: "Total Sales", val: "₦482,000", change: "+12%", up: true },
-                      { label: "Orders", val: "38", change: "↑ 8%", up: true },
-                      { label: "Products", val: "156", change: "", up: true },
+                      { label: "Total Sales", val: data.sales, change: data.salesChange, up: true },
+                      { label: "Orders", val: data.orders, change: data.ordersChange, up: true },
+                      { label: "Products", val: data.products, change: "", up: true },
                     ].map(({ label, val, change, up }) => (
                       <div key={label} className="rounded-xl border border-zinc-100 bg-white p-2.5 shadow-sm">
                         <p className="text-[9px] text-zinc-400">{label}</p>
-                        <p className="mt-0.5 text-sm font-bold text-zinc-900 leading-none">{val}</p>
-                        {change && (
-                          <p className={`mt-0.5 text-[9px] font-medium ${up ? "text-emerald-500" : "text-red-400"}`}>
-                            {change}
-                          </p>
-                        )}
+                        <div key={`${label}-${period}`} style={{ animation: "fade-up 0.35s ease both" }}>
+                          <p className="mt-0.5 text-sm font-bold text-zinc-900 leading-none">{val}</p>
+                          {change && (
+                            <p className={`mt-0.5 text-[9px] font-medium ${up ? "text-emerald-500" : "text-red-400"}`}>
+                              {change}
+                            </p>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
 
-                  <div className="mt-2 grid grid-cols-3 gap-2">
+                  {/* KPI row 2 — staggered entrance + smooth value transition */}
+                  <div className="mt-2 grid grid-cols-3 gap-2" style={heroEnter(360)}>
                     {[
-                      { label: "Customers", val: "297", change: "", up: true },
-                      { label: "Expenses", val: "₦120,000", change: "", up: false },
-                      { label: "Profit", val: "₦362,000", change: "+142%", up: true },
+                      { label: "Customers", val: data.customers, change: "", up: true },
+                      { label: "Expenses", val: data.expenses, change: "", up: false },
+                      { label: "Profit", val: data.profit, change: data.profitChange, up: true },
                     ].map(({ label, val, change, up }) => (
                       <div key={label} className="rounded-xl border border-zinc-100 bg-white p-2.5 shadow-sm">
                         <p className="text-[9px] text-zinc-400">{label}</p>
-                        <p className="mt-0.5 text-sm font-bold text-zinc-900 leading-none">{val}</p>
-                        {change && (
-                          <p className={`mt-0.5 text-[9px] font-medium ${up ? "text-emerald-500" : "text-red-400"}`}>
-                            {change}
-                          </p>
-                        )}
+                        <div key={`${label}-${period}`} style={{ animation: "fade-up 0.35s ease both" }}>
+                          <p className="mt-0.5 text-sm font-bold text-zinc-900 leading-none">{val}</p>
+                          {change && (
+                            <p className={`mt-0.5 text-[9px] font-medium ${up ? "text-emerald-500" : "text-red-400"}`}>
+                              {change}
+                            </p>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
 
-                  {/* Sales trend chart area */}
-                  <div className="mt-3 rounded-xl border border-zinc-100 bg-white p-3 shadow-sm">
+                  {/* Sales trend chart */}
+                  <div className="mt-3 rounded-xl border border-zinc-100 bg-white p-3 shadow-sm" style={heroEnter(440)}>
                     <div className="flex items-center justify-between">
                       <p className="text-[11px] font-semibold text-zinc-700">Sales trend</p>
-                      <span className="text-[9px] text-zinc-400">This week ▾</span>
+                      <button
+                        type="button"
+                        onClick={handlePeriodClick}
+                        className="text-[9px] text-zinc-400 hover:text-zinc-600 cursor-pointer transition-colors"
+                      >
+                        {period} ▾
+                      </button>
                     </div>
-                    <div className="mt-2 flex items-end gap-1" style={{ height: 56 }}>
-                      {[22, 45, 30, 60, 38, 72, 55].map((h, i) => (
-                        <div key={i} className="flex-1 flex flex-col items-center gap-0.5">
-                          <div
-                            className="w-full rounded-t-sm"
-                            style={{
-                              height: `${h}%`,
-                              background: i === 5 ? "#635BFF" : "#E0DEFF",
-                            }}
-                          />
-                        </div>
-                      ))}
+                    <div
+                      className="mt-2 flex items-end gap-1.5"
+                      style={{ height: 56 }}
+                      key={`chart-${animKey}`}
+                    >
+                      {data.bars.map((h, i) => {
+                        const maxVal = Math.max(...data.bars);
+                        return (
+                          <div key={i} className="flex h-full flex-1 flex-col items-center justify-end">
+                            <div
+                              className="w-full rounded-t-sm"
+                              style={{
+                                height: `${h}%`,
+                                background: h === maxVal ? "#635BFF" : "#D8D5FF",
+                                transformOrigin: "bottom",
+                                animation: `bar-grow 0.5s ease ${i * 55}ms both`,
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -367,7 +544,7 @@ export default function Home() {
       ══════════════════════════════════════ */}
       <section className="border-t border-zinc-100 bg-[#F7F7FF] px-5 py-20">
         <div className="mx-auto max-w-6xl">
-          <div className="grid items-center gap-14 lg:grid-cols-[1fr_1fr]">
+          <div className="grid items-center gap-14 lg:grid-cols-[1fr_1fr]" data-reveal>
 
             {/* Left copy */}
             <div>
@@ -388,56 +565,108 @@ export default function Home() {
               </a>
             </div>
 
-            {/* Centre hub visual */}
+            {/* Centre hub visual — CSS animated orbit */}
             <div className="flex flex-col items-center gap-8 lg:flex-row lg:items-center lg:justify-between">
-              {/* Hub */}
-              <div className="relative mx-auto flex items-center justify-center" style={{ width: 280, height: 280 }}>
-                {/* SVG lines */}
-                <svg className="absolute inset-0" width="280" height="280" viewBox="0 0 280 280">
-                  {hubNodes.map(({ label, angle }) => {
-                    const r = 108;
-                    const rad = (angle * Math.PI) / 180;
-                    const x = 140 + r * Math.sin(rad);
-                    const y = 140 - r * Math.cos(rad);
-                    return (
-                      <line
-                        key={label}
-                        x1="140" y1="140"
-                        x2={x} y2={y}
-                        stroke="#635BFF"
-                        strokeWidth="1"
-                        strokeOpacity="0.2"
-                        strokeDasharray="4 3"
-                      />
-                    );
-                  })}
+              {/* Hub container */}
+              <div
+                className="relative mx-auto flex h-[280px] w-[280px] max-w-full items-center justify-center sm:h-[320px] sm:w-[320px]"
+                onPointerEnter={(e) => {
+                  if (e.pointerType === "mouse") setOrbitPaused(true);
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType === "mouse") setOrbitPaused(false);
+                }}
+              >
+                {/* Static dashed circular orbit track */}
+                <svg
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                  viewBox="0 0 320 320"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="160"
+                    cy="160"
+                    r="114"
+                    fill="none"
+                    stroke="#635BFF"
+                    strokeWidth="1"
+                    strokeOpacity="0.16"
+                    strokeDasharray="4 4"
+                  />
                 </svg>
 
-                {/* Spoke nodes */}
-                {hubNodes.map(({ label, icon: Icon, angle, color, bg }) => {
-                  const r = 108;
-                  const rad = (angle * Math.PI) / 180;
-                  const x = 140 + r * Math.sin(rad);
-                  const y = 140 - r * Math.cos(rad);
-                  return (
-                    <div
-                      key={label}
-                      className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1"
-                      style={{ left: x, top: y }}
-                    >
-                      <div
-                        className="flex h-11 w-11 items-center justify-center rounded-full border border-white shadow-md"
-                        style={{ background: bg }}
-                      >
-                        <Icon size={18} style={{ color }} strokeWidth={1.75} />
-                      </div>
-                      <span className="text-[10px] font-semibold text-zinc-500">{label}</span>
-                    </div>
-                  );
-                })}
+                {/* Rotating ring — holds spokes and all 8 module nodes */}
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    animation: "orbit-spin 28s linear infinite",
+                    animationPlayState: orbitPaused ? "paused" : "running",
+                  }}
+                >
+                  {/* Dashed spokes rotating with the nodes */}
+                  <svg
+                    className="pointer-events-none absolute inset-0 h-full w-full"
+                    viewBox="0 0 320 320"
+                    aria-hidden="true"
+                  >
+                    {hubNodes.map(({ label }, i) => {
+                      const angleRad = (((i * 360) / hubNodes.length) * Math.PI) / 180;
+                      const x = 160 + 114 * Math.sin(angleRad);
+                      const y = 160 - 114 * Math.cos(angleRad);
+                      return (
+                        <line
+                          key={label}
+                          x1="160"
+                          y1="160"
+                          x2={x}
+                          y2={y}
+                          stroke="#635BFF"
+                          strokeWidth="1"
+                          strokeOpacity="0.2"
+                          strokeDasharray="4 3"
+                        />
+                      );
+                    })}
+                  </svg>
 
-                {/* Centre — Brinset B logo on purple circle */}
-                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex h-20 w-20 items-center justify-center rounded-full bg-[#635BFF] shadow-xl shadow-[#635BFF]/40">
+                  {hubNodes.map(({ label, icon: Icon, color, bg }, i) => {
+                    const angleRad = (((i * 360) / hubNodes.length) * Math.PI) / 180;
+                    const leftPct = 50 + 35.625 * Math.sin(angleRad);
+                    const topPct = 50 - 35.625 * Math.cos(angleRad);
+                    return (
+                      <div
+                        key={label}
+                        className="absolute -translate-x-1/2 -translate-y-1/2"
+                        style={{
+                          left: `${leftPct.toFixed(3)}%`,
+                          top: `${topPct.toFixed(3)}%`,
+                        }}
+                      >
+                        {/* Counter-rotate so icon badge + text label stay upright */}
+                        <div
+                          className="relative flex h-10 w-10 items-center justify-center sm:h-11 sm:w-11"
+                          style={{
+                            animation: "orbit-counter 28s linear infinite",
+                            animationPlayState: orbitPaused ? "paused" : "running",
+                          }}
+                        >
+                          <div
+                            className="flex h-full w-full items-center justify-center rounded-full border border-white shadow-md"
+                            style={{ background: bg }}
+                          >
+                            <Icon size={17} style={{ color }} strokeWidth={1.75} />
+                          </div>
+                          <span className="pointer-events-none absolute top-full left-1/2 mt-1 w-max max-w-[76px] -translate-x-1/2 text-center text-[9px] font-semibold leading-[1.15] text-zinc-500 sm:max-w-[88px] sm:text-[10px]">
+                            {label}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Centre — Brinset B logo on purple circle — stationary */}
+                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex h-20 w-20 items-center justify-center rounded-full bg-[#635BFF] shadow-xl shadow-[#635BFF]/40 z-10">
                   <img
                     src="/brinset-b-logo.png"
                     alt="Brinset"
@@ -464,7 +693,7 @@ export default function Home() {
           White bg, 4-col grid
       ══════════════════════════════════════ */}
       <section id="features" className="border-t border-zinc-100 bg-white px-5 py-20">
-        <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-6xl" data-reveal>
           <Pill>Features</Pill>
           <h2 className="mt-4 text-3xl font-bold text-zinc-950 md:text-[2.2rem]">
             Tools to run your business better.
@@ -506,7 +735,7 @@ export default function Home() {
           HOW IT WORKS
       ══════════════════════════════════════ */}
       <section id="how-it-works" className="border-t border-zinc-100 bg-[#F7F7FF] px-5 py-20">
-        <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-6xl" data-reveal>
           <Pill>How it works</Pill>
           <div className="mt-5 grid gap-10 lg:grid-cols-[1fr_2fr]">
             <div>
@@ -549,7 +778,7 @@ export default function Home() {
           BUILT FOR
       ══════════════════════════════════════ */}
       <section id="about" className="border-t border-zinc-100 bg-white px-5 py-20">
-        <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-6xl" data-reveal>
           <Pill>Built for</Pill>
           <div className="mt-5 grid items-center gap-12 lg:grid-cols-[1fr_1fr]">
             <div>
@@ -593,7 +822,7 @@ export default function Home() {
           PRICING — 3-col cards (ref image 1)
       ══════════════════════════════════════ */}
       <section id="pricing" className="border-t border-zinc-100 bg-[#F7F7FF] px-5 py-20">
-        <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-6xl" data-reveal>
           <Pill>Pricing</Pill>
           <div className="mt-5 flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
             <h2 className="text-3xl font-bold text-zinc-950 md:text-[2.2rem]">
@@ -692,7 +921,7 @@ export default function Home() {
           FAQ
       ══════════════════════════════════════ */}
       <section className="border-t border-zinc-100 bg-white px-5 py-20">
-        <div className="mx-auto max-w-6xl grid gap-10 lg:grid-cols-[1fr_1.5fr] lg:items-start">
+        <div className="mx-auto max-w-6xl grid gap-10 lg:grid-cols-[1fr_1.5fr] lg:items-start" data-reveal>
           <div>
             <Pill>FAQ</Pill>
             <h2 className="mt-5 text-3xl font-bold leading-tight text-zinc-950 md:text-[2.2rem]">
@@ -710,7 +939,7 @@ export default function Home() {
           BOTTOM CTA BANNER (from ref image 1)
       ══════════════════════════════════════ */}
       <section className="bg-white px-5 pb-16 pt-6">
-        <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-6xl" data-reveal>
           <div className="flex flex-col items-center justify-between gap-8 rounded-3xl bg-[#635BFF] px-8 py-12 text-center sm:flex-row sm:text-left md:px-14">
             <div>
               <h2 className="text-2xl font-bold text-white md:text-3xl">
