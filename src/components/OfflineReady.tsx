@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 
 async function checkNetworkReachable(signal: AbortSignal): Promise<boolean> {
   try {
@@ -15,24 +16,50 @@ async function checkNetworkReachable(signal: AbortSignal): Promise<boolean> {
   }
 }
 
+const PUBLIC_PREFIXES = ["/", "/pricing", "/login", "/register", "/start", "/join", "/store", "/terms", "/forgot-password"];
+
+function isPublicPage(path: string) {
+  if (path === "/") return true;
+  return PUBLIC_PREFIXES.some((prefix) => prefix !== "/" && (path === prefix || path.startsWith(prefix + "/")));
+}
+
 export default function OfflineReady() {
+  const pathname = usePathname();
   const [offline, setOffline] = useState(false);
   const [back, setBack] = useState(false);
   const wasOfflineRef = useRef(false);
   const backTimerRef = useRef<number | null>(null);
+  const offlineTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    if (!("serviceWorker" in navigator)) return;
+
+    // A service worker that claims the page fights Next.js hot reload and
+    // reloads localhost in a loop. Register only in production.
+    if (process.env.NODE_ENV !== "production") {
+      navigator.serviceWorker.getRegistrations().then((regs) => {
+        regs.forEach((reg) => reg.unregister());
+      });
+      return;
     }
+
+    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   }, []);
 
   useEffect(() => {
     let active = true;
     let probeController: AbortController | null = null;
 
+    const clearOfflineTimer = () => {
+      if (offlineTimerRef.current !== null) {
+        window.clearTimeout(offlineTimerRef.current);
+        offlineTimerRef.current = null;
+      }
+    };
+
     const verifyAndSetOffline = async () => {
       if (navigator.onLine) {
+        clearOfflineTimer();
         setOffline(false);
         wasOfflineRef.current = false;
         return;
@@ -46,25 +73,27 @@ export default function OfflineReady() {
       try {
         const reachable = await checkNetworkReachable(controller.signal);
         if (!active || probeController !== controller) return;
-        if (!reachable && !navigator.onLine) {
-          wasOfflineRef.current = true;
-          setOffline(true);
-        } else {
+        if (reachable || navigator.onLine) {
+          clearOfflineTimer();
           wasOfflineRef.current = false;
           setOffline(false);
+          return;
         }
+        clearOfflineTimer();
+        offlineTimerRef.current = window.setTimeout(() => {
+          if (!active || navigator.onLine) return;
+          wasOfflineRef.current = true;
+          setOffline(true);
+        }, 800);
       } finally {
         window.clearTimeout(timeout);
       }
     };
 
-    const goOffline = () => {
-      void verifyAndSetOffline();
-    };
-
     const goOnline = () => {
       probeController?.abort();
       probeController = null;
+      clearOfflineTimer();
       setOffline(false);
       if (wasOfflineRef.current) {
         wasOfflineRef.current = false;
@@ -79,24 +108,25 @@ export default function OfflineReady() {
       }
     };
 
-    // Only probe initial state if navigator.onLine claims false (prevents false
-    // positives on public pages while preserving cold-load offline detection)
     if (!navigator.onLine) {
       void verifyAndSetOffline();
     }
 
     window.addEventListener("online", goOnline);
-    window.addEventListener("offline", goOffline);
+    window.addEventListener("offline", verifyAndSetOffline);
     return () => {
       active = false;
       probeController?.abort();
+      clearOfflineTimer();
       if (backTimerRef.current !== null) {
         window.clearTimeout(backTimerRef.current);
       }
       window.removeEventListener("online", goOnline);
-      window.removeEventListener("offline", goOffline);
+      window.removeEventListener("offline", verifyAndSetOffline);
     };
   }, []);
+
+  if (isPublicPage(pathname || "/")) return null;
 
   if (offline) {
     return (

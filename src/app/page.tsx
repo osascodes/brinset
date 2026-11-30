@@ -151,8 +151,8 @@ const hubNodes = [
   { label: "Smart Inventory",    icon: Package,    color: "#F97316", bg: "#FFF3EA" },
   { label: "Order Tracking",     icon: Truck,      color: "#3B82F6", bg: "#EFF6FF" },
   { label: "Debt Ledger",        icon: BookOpen,   color: "#F59E0B", bg: "#FFFBEB" },
-  { label: "Business Analytics", icon: BarChart3,  color: "#635BFF", bg: "#F0EFFF" },
-  { label: "Receipt Management", icon: Receipt,    color: "#14B8A6", bg: "#F0FDFB" },
+  { label: "Analytics", icon: BarChart3,  color: "#635BFF", bg: "#F0EFFF" },
+  { label: "Receipt", icon: Receipt,    color: "#14B8A6", bg: "#F0FDFB" },
   { label: "Profit Tracking",    icon: TrendingUp, color: "#635BFF", bg: "#F0EFFF" },
 ];
 
@@ -350,7 +350,7 @@ export default function Home() {
             </div>
 
             <div style={heroEnter(160)}>
-              <p className="mx-auto mt-5 max-w-md text-base leading-7 text-zinc-500 lg:mx-0">
+              <p className="mx-auto mt-5 max-w-md text-base leading-7 text-zinc-600 lg:mx-0">
                 Manage sales, inventory, orders, customers, and business
                 performance from one simple platform.
               </p>
@@ -366,6 +366,7 @@ export default function Home() {
                 </Link>
                 <button
                   type="button"
+                  onClick={() => document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth" })}
                   className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-lg border border-zinc-200 px-7 text-sm font-semibold text-zinc-700 transition hover:border-zinc-400 sm:w-auto"
                 >
                   <span className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 bg-white shadow-sm">
@@ -656,7 +657,7 @@ export default function Home() {
                           >
                             <Icon size={17} style={{ color }} strokeWidth={1.75} />
                           </div>
-                          <span className="pointer-events-none absolute top-full left-1/2 mt-1 w-max max-w-[76px] -translate-x-1/2 text-center text-[9px] font-semibold leading-[1.15] text-zinc-500 sm:max-w-[88px] sm:text-[10px]">
+                          <span className="pointer-events-none absolute top-full left-1/2 mt-1 w-max -translate-x-1/2 whitespace-nowrap text-center text-[9px] font-semibold leading-none text-zinc-500 sm:text-[10px]">
                             {label}
                           </span>
                         </div>
@@ -695,10 +696,10 @@ export default function Home() {
       <section id="features" className="border-t border-zinc-100 bg-white px-5 py-20">
         <div className="mx-auto max-w-6xl" data-reveal>
           <Pill>Features</Pill>
-          <h2 className="mt-4 text-3xl font-bold text-zinc-950 md:text-[2.2rem]">
+          <h2 className="mt-5 text-3xl font-bold text-zinc-950 md:text-[2.2rem]">
             Tools to run your business better.
           </h2>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-zinc-500">
+          <p className="mt-3 max-w-xl text-sm leading-6 text-zinc-600">
             Powerful features designed to make your work easier, faster and more efficient.
           </p>
 
@@ -706,7 +707,7 @@ export default function Home() {
             {tools.map(({ icon: Icon, title, desc, iconColor, iconBg }) => (
               <div
                 key={title}
-                className="group flex flex-col gap-3 rounded-2xl border border-zinc-100 bg-white p-5 shadow-sm transition hover:shadow-md hover:border-zinc-200"
+                className="group flex h-full flex-col gap-3 rounded-2xl border border-zinc-100 bg-white p-5 shadow-sm transition hover:border-[#635BFF]/20 hover:shadow-md"
               >
                 {/* Coloured icon tile */}
                 <div
@@ -717,14 +718,8 @@ export default function Home() {
                 </div>
                 <div className="flex-1">
                   <h3 className="text-sm font-bold text-zinc-900">{title}</h3>
-                  <p className="mt-1 text-[13px] leading-5 text-zinc-500">{desc}</p>
+                  <p className="mt-1.5 text-[13px] leading-6 text-zinc-600">{desc}</p>
                 </div>
-                <span
-                  className="flex items-center gap-1 text-[11px] font-semibold"
-                  style={{ color: iconColor }}
-                >
-                  Learn more <ArrowRight size={11} strokeWidth={2.5} />
-                </span>
               </div>
             ))}
           </div>
@@ -952,7 +947,7 @@ export default function Home() {
             </div>
             <Link
               href="/register"
-              className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-7 py-3.5 text-sm font-bold text-[#635BFF] shadow-lg transition hover:opacity-90 whitespace-nowrap"
+              className="inline-flex h-12 shrink-0 items-center gap-2 rounded-lg bg-white px-7 text-sm font-bold text-[#635BFF] shadow-lg transition hover:opacity-90 whitespace-nowrap"
             >
               Get started for free <ArrowRight size={15} strokeWidth={2.5} />
             </Link>
