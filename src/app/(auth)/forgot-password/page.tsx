@@ -3,7 +3,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { forgotPasswordSchema } from "@/features/auth/schema";
 import { forgotPasswordAction } from "@/features/auth/actions";
@@ -19,6 +19,13 @@ export default function ForgotPasswordPage() {
   const { isPending, startTransition } = useAuthForm();
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [back, setBack] = useState({ href: "/login", label: "Back to sign in" });
+
+  useEffect(() => {
+    const from = new URLSearchParams(window.location.search).get("from");
+    if (from === "settings") setBack({ href: "/settings", label: "Back to settings" });
+    else if (from === "dashboard") setBack({ href: "/dashboard", label: "Back to dashboard" });
+  }, []);
 
   const form = useForm<FormData>({
     resolver: zodResolver(forgotPasswordSchema),
@@ -75,8 +82,8 @@ export default function ForgotPasswordPage() {
       </form>
 
       <div className="mt-6 text-center text-sm text-muted-foreground">
-        <Link href="/login" className="font-medium text-[#635BFF] hover:underline">
-          Back to sign in
+        <Link href={back.href} className="font-medium text-[#635BFF] hover:underline">
+          {back.label}
         </Link>
       </div>
     </AuthCard>

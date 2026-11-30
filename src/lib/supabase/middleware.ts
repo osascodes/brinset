@@ -74,7 +74,8 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(redirectUrl);
   }
 
-  if (user && isAuthRoute) {
+  const passwordRoute = path.startsWith("/forgot-password") || path.startsWith("/reset-password");
+  if (user && isAuthRoute && !passwordRoute) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/dashboard";
     return NextResponse.redirect(redirectUrl);

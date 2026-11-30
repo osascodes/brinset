@@ -3,6 +3,8 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import OfflineReady from "@/components/OfflineReady";
 import Toaster from "@/components/Toast";
+import { ThemeProvider } from "@/components/theme/ThemeProvider";
+import { themeBootScript } from "@/lib/theme";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -41,11 +43,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${jakarta.variable} h-full antialiased`}>
+    <html lang="en" className={`${jakarta.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+      </head>
       <body className={`${jakarta.className} min-h-full overflow-x-hidden bg-zinc-50 text-zinc-950`}>
-        <OfflineReady />
-        {children}
-        <Toaster />
+        <ThemeProvider>
+          <OfflineReady />
+          {children}
+          <Toaster />
+        </ThemeProvider>
       </body>
     </html>
   );

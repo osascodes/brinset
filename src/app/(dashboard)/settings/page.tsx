@@ -32,11 +32,11 @@ export default async function SettingsPage() {
           <p className="mt-4 text-sm text-zinc-500">Signed in as</p>
           <p className="mt-1 text-sm font-medium text-zinc-950">{user?.email}</p>
           <div className="mt-4 divide-y divide-zinc-100 border-t border-zinc-100">
-            <Link href="/account" className="flex items-center justify-between py-3 text-sm font-medium text-zinc-950">
+            <Link href="/account?from=settings" className="flex items-center justify-between py-3 text-sm font-medium text-zinc-950">
               Account details
               <ChevronRight className="h-4 w-4 text-zinc-400" />
             </Link>
-            <Link href="/forgot-password" className="flex items-center justify-between py-3 text-sm font-medium text-zinc-950">
+            <Link href="/forgot-password?from=settings" className="flex items-center justify-between py-3 text-sm font-medium text-zinc-950">
               Change password
               <ChevronRight className="h-4 w-4 text-zinc-400" />
             </Link>

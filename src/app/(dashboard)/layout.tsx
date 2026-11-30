@@ -33,14 +33,14 @@ export default async function DashboardLayout({
   }
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-zinc-50 text-zinc-950">
+    <div className="dashboard-shell min-h-screen overflow-x-hidden bg-zinc-50 text-zinc-950">
       <SyncSales />
       <SyncCosts />
       <SyncPayments />
       <SyncStock />
       <div className="md:flex">
         <AppNav role={business?.role === "owner" ? "owner" : "staff"} alertCount={alertCount} />
-        <div className="min-w-0 flex-1 pb-20 md:pb-0">{children}</div>
+        <div className="dashboard-main min-w-0 flex-1 pb-20 md:pb-0">{children}</div>
       </div>
     </div>
   );

@@ -380,7 +380,7 @@ export default function StoreClient({
 
       {selected ? (
         <div className="fixed inset-0 z-50 bg-black/70" onClick={() => setSelected(null)}>
-          <div className="absolute inset-x-0 bottom-0 max-h-[92vh] overflow-y-auto rounded-t-3xl bg-white p-5 sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[440px] sm:rounded-none" onClick={(event) => event.stopPropagation()}>
+          <div className="absolute inset-x-0 bottom-0 max-h-[92vh] overflow-y-auto surface-raised rounded-t-3xl bg-white p-5 sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[440px] sm:rounded-none" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">Product</h2>
               <button type="button" onClick={() => setSelected(null)} className="text-sm font-medium text-zinc-700">Close</button>
@@ -427,7 +427,7 @@ export default function StoreClient({
 
       {open ? (
         <div className="fixed inset-0 z-40 bg-black/70" onClick={() => setOpen(false)}>
-          <div className="absolute inset-x-0 bottom-0 max-h-[90vh] overflow-y-auto rounded-t-3xl bg-white p-5 sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[420px] sm:rounded-none" onClick={(event) => event.stopPropagation()}>
+          <div className="absolute inset-x-0 bottom-0 max-h-[90vh] overflow-y-auto surface-raised rounded-t-3xl bg-white p-5 sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[420px] sm:rounded-none" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">{orderNumber ? "Order sent" : "Your cart"}</h2>
               <button type="button" onClick={() => setOpen(false)} className="text-sm font-medium text-zinc-700">Close</button>

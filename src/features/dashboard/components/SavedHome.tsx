@@ -214,7 +214,7 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0 
               {saved.avatarUrl ? <img src={saved.avatarUrl} alt="" className="h-full w-full object-cover" /> : <User className="h-5 w-5 text-zinc-700" />}
             </button>
             {menu ? (
-              <div className="absolute right-0 top-12 z-50 w-72 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xl">
+              <div className="surface-raised absolute right-0 top-12 z-50 w-72 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xl">
                 <div className="flex items-center justify-between">
                   <p className="font-semibold">Profile menu</p>
                   <button type="button" onClick={() => setMenu(false)} aria-label="Close"><X className="h-4 w-4" /></button>
@@ -226,12 +226,12 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0 
                     <p className="text-sm text-zinc-500">{saved.email}</p>
                   </div>
                 </div>
-                <Link href="/account" onClick={() => setMenu(false)} className="mt-3 flex items-center gap-3 py-2">
+                <Link href="/account?from=dashboard" onClick={() => setMenu(false)} className="mt-3 flex items-center gap-3 py-2">
                   <User className="h-4 w-4 text-zinc-500" />
                   <span className="flex-1"><span className="block font-medium">Account Details</span><span className="text-sm text-zinc-500">View and edit your personal information</span></span>
                   <ChevronRight className="h-4 w-4 text-zinc-400" />
                 </Link>
-                <Link href="/forgot-password" onClick={() => setMenu(false)} className="flex items-center gap-3 border-t border-zinc-100 py-3">
+                <Link href="/forgot-password?from=dashboard" onClick={() => setMenu(false)} className="flex items-center gap-3 border-t border-zinc-100 py-3">
                   <Lock className="h-4 w-4 text-zinc-500" />
                   <span className="flex-1 font-medium">Change Password</span>
                   <ChevronRight className="h-4 w-4 text-zinc-400" />

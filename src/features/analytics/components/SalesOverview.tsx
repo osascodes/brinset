@@ -118,7 +118,7 @@ export default function SalesOverview({ days, from, to, range }: { days: ChartDa
           </button>
           {open ? (
             <div
-              className="absolute right-0 top-11 z-40 max-h-56 w-52 max-w-[calc(100vw-2.5rem)] touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-zinc-200 bg-white p-2 shadow-lg"
+              className="surface-raised absolute right-0 top-11 z-40 max-h-56 w-52 max-w-[calc(100vw-2.5rem)] touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-zinc-200 bg-white p-2 shadow-lg"
               onTouchMove={(event) => event.stopPropagation()}
             >
               {OPTIONS.map((option) => (

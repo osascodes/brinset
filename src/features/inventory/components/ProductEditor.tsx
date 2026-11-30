@@ -90,7 +90,7 @@ export default function ProductEditor({ product, onStock, canEdit = false, canEd
         </form> : null}
       </div>
       {open ? (
-        <div className="absolute inset-x-4 top-full z-10 mt-2 space-y-2 rounded-2xl border border-zinc-300 bg-white p-3">
+        <div className="surface-raised absolute inset-x-4 top-full z-10 mt-2 space-y-2 rounded-2xl border border-zinc-300 bg-white p-3">
           <form
             className="space-y-2"
             action={async (formData) => {

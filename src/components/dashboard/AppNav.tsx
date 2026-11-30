@@ -113,7 +113,7 @@ export default function AppNav({ role = "owner", alertCount = 0 }: { role?: stri
       {open ? (
         <div className="fixed inset-0 z-50 md:hidden">
           <button type="button" className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} aria-label="Close menu" />
-          <div className="absolute inset-x-3 bottom-3 rounded-3xl bg-white p-4 shadow-2xl">
+          <div className="surface-raised absolute inset-x-3 bottom-3 rounded-3xl bg-white p-4 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <p className="text-lg font-semibold">More</p>
               <button type="button" onClick={() => setOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-100" aria-label="Close">
