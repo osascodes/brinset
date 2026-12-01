@@ -67,6 +67,21 @@ export async function createStaffAction(formData: FormData) {
         break;
       }
       lastError = error?.message || lastError;
+      if (error?.code === "23505") {
+        const { data: reused } = await supabase
+          .from("staff_members")
+          .select("id, name, email, role, invite_code, invite_expires_at")
+          .eq("business_id", business.id)
+          .eq("email", email)
+          .is("user_id", null)
+          .eq("active", true)
+          .is("invite_revoked_at", null)
+          .maybeSingle();
+        if (reused) {
+          invite = reused;
+          break;
+        }
+      }
       if (error?.code !== "23505") throw new Error(lastError);
     }
   }

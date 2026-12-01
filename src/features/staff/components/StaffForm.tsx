@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createStaffAction, resendStaffInviteAction } from "@/features/staff/actions";
 import { staffRoles } from "@/features/staff/schema";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ function expiry(value: string | null) {
 export default function StaffForm() {
   const [errorMessage, setErrorMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const submitting = useRef(false);
   const [invite, setInvite] = useState<Invite | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -33,7 +34,12 @@ export default function StaffForm() {
     <div className="space-y-4">
       <form
         className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5"
+        onSubmit={(event) => {
+          if (submitting.current) event.preventDefault();
+        }}
         action={async (formData) => {
+          if (submitting.current) return;
+          submitting.current = true;
           setErrorMessage("");
           setPending(true);
           try {
@@ -42,6 +48,7 @@ export default function StaffForm() {
           } catch (error: unknown) {
             setErrorMessage(error instanceof Error ? error.message : "Could not add staff.");
           } finally {
+            submitting.current = false;
             setPending(false);
           }
         }}

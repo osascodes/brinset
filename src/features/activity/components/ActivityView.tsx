@@ -161,10 +161,16 @@ export default function ActivityView({ items }: { items: ActivityItem[]; today?:
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold">{item.title}</p>
-                      <p className="mt-0.5 text-sm text-zinc-500 dark:text-[#A3A3A3]">{item.detail} · {dayLabel(item.createdAt)}{item.actor ? ` · ${item.actor}` : ""}</p>
+                      <p className="mt-0.5 text-sm text-zinc-500 dark:text-[#A3A3A3]">
+                        {item.customer ? `Customer: ${item.customer}` : ""}
+                        {item.customer && item.actor ? " · " : ""}
+                        {item.actor || ""}
+                      </p>
+                      {item.detail ? <p className="mt-0.5 text-sm text-zinc-500 dark:text-[#A3A3A3]">{item.detail}</p> : null}
                       {item.amount !== null ? (
                         <p className={`mt-1 text-sm font-semibold ${incoming ? "text-emerald-500" : "text-zinc-500 dark:text-[#A3A3A3]"}`}>₦{item.amount.toLocaleString()}</p>
                       ) : null}
+                      <p className="mt-0.5 text-xs text-zinc-400 dark:text-[#737373]">{dayLabel(item.createdAt)}</p>
                     </div>
                   </div>
                 );

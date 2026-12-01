@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import AppearancePreference from "@/features/settings/components/AppearancePreference";
 import {
   Activity,
   CalendarDays,
@@ -43,6 +44,11 @@ const moreStaff = [
   { href: "/storefront", label: "Store", icon: Store },
   { href: "/customers", label: "Customers", icon: Users },
   { href: "/debts", label: "Debts", icon: ShoppingBag },
+];
+const staffPrimary = [
+  { href: "/dashboard", label: "Home", icon: Home },
+  { href: "/sales", label: "Sales", icon: Receipt },
+  { href: "/inventory", label: "Products", icon: Box },
   { href: "/activity", label: "Activity", icon: Activity },
 ];
 
@@ -54,7 +60,7 @@ export default function AppNav({ role = "owner", alertCount = 0 }: { role?: stri
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const more = role === "owner" ? moreOwner : moreStaff;
-  const main = role === "owner" ? primary : primary.filter((item) => item.href !== "/analytics");
+  const main = role === "owner" ? primary : staffPrimary;
   const links = [...main, ...more];
   const moreActive = more.some((item) => isActive(pathname, item.href));
 
@@ -136,6 +142,7 @@ export default function AppNav({ role = "owner", alertCount = 0 }: { role?: stri
                   </Link>
                 );
               })}
+              {role !== "owner" ? <div className="pt-3"><AppearancePreference /></div> : null}
             </div>
           </div>
         </div>

@@ -18,6 +18,7 @@ export type ActivityItem = {
   type: ActivityType;
   title: string;
   detail: string;
+  customer: string | null;
   amount: number | null;
   createdAt: string;
   actor: string | null;
@@ -38,7 +39,7 @@ export async function getActivity() {
 
   let salesQuery = supabase
     .from("sales")
-    .select("id, total, created_at, status, voided_at, recorded_by, sale_items(name, quantity)")
+    .select("id, total, created_at, status, voided_at, recorded_by, customers(name), sale_items(name, quantity)")
     .eq("business_id", business.id)
     .order("created_at", { ascending: false })
     .limit(80);
@@ -50,8 +51,8 @@ export async function getActivity() {
       ? supabase.from("expenses").select("id, title, amount, created_at").eq("business_id", business.id).order("created_at", { ascending: false }).limit(40)
       : Promise.resolve({ data: [] }),
     supabase.from("orders").select("id, order_number, customer_name, product_name, quantity, status, created_at").eq("business_id", business.id).order("created_at", { ascending: false }).limit(40),
-    supabase.from("debts").select("id, amount, created_at, status, customers(name)").eq("business_id", business.id).order("created_at", { ascending: false }).limit(40),
-    supabase.from("debt_payments").select("id, amount, created_at, kind, debts(customers(name))").eq("business_id", business.id).order("created_at", { ascending: false }).limit(40),
+    supabase.from("debts").select("id, amount, created_at, status, sale_id, customers(name), sales(recorded_by)").eq("business_id", business.id).order("created_at", { ascending: false }).limit(40),
+    supabase.from("debt_payments").select("id, amount, created_at, kind, debts(customers(name), sales(recorded_by))").eq("business_id", business.id).order("created_at", { ascending: false }).limit(40),
     isOwner
       ? supabase.from("products").select("id, name, created_at").eq("business_id", business.id).order("created_at", { ascending: false }).limit(30)
       : Promise.resolve({ data: [] }),
@@ -69,16 +70,19 @@ export async function getActivity() {
   }
 
   const items: ActivityItem[] = [];
+  const actorName = (id?: string | null) => (id ? actors.get(id) || "Recorded by unknown user" : "Recorded by unknown user");
   for (const sale of sales ?? []) {
-    const itemsText = (sale.sale_items ?? []).map((item: { quantity: number; name: string }) => `${item.quantity}x ${item.name}`).join(", ");
+    const itemsText = (sale.sale_items ?? []).map((item: { quantity: number; name: string }) => `${item.quantity} × ${item.name}`).join(", ");
+    const customer = nameOf(sale.customers as { name?: string } | { name?: string }[] | null);
     items.push({
       id: `sale-${sale.id}`,
       type: "sale",
       title: "Sale recorded",
       detail: itemsText || "Sale",
+      customer,
       amount: Number(sale.total),
       createdAt: sale.created_at,
-      actor: sale.recorded_by ? actors.get(sale.recorded_by) || null : null,
+      actor: actorName(sale.recorded_by),
     });
     if (sale.status === "voided" && sale.voided_at) {
       items.push({
@@ -86,9 +90,10 @@ export async function getActivity() {
         type: "void",
         title: "Sale voided",
         detail: itemsText || "Sale",
+        customer,
         amount: Number(sale.total),
         createdAt: sale.voided_at,
-        actor: null,
+        actor: actorName(sale.recorded_by),
       });
     }
   }
@@ -98,9 +103,10 @@ export async function getActivity() {
       type: "expense",
       title: "Expense recorded",
       detail: expense.title,
+      customer: null,
       amount: Number(expense.amount),
       createdAt: expense.created_at,
-      actor: null,
+      actor: "Recorded by unknown user",
     });
   }
   const orderGroups = new Map<string, { id: string; customer: string; items: string[]; createdAt: string; status: string }>();
@@ -115,7 +121,8 @@ export async function getActivity() {
       id: `order-${order.id}`,
       type: "order",
       title: "Order received",
-      detail: `${order.customer} · ${order.items.join(", ")}`,
+      detail: order.items.join(", "),
+      customer: order.customer,
       amount: null,
       createdAt: order.createdAt,
       actor: null,
@@ -123,26 +130,32 @@ export async function getActivity() {
   }
   for (const debt of debts ?? []) {
     if (debt.status === "voided") continue;
+    const saleLink = (debt as { sales?: { recorded_by?: string | null } | { recorded_by?: string | null }[] | null }).sales;
+    const saleActor = Array.isArray(saleLink) ? saleLink[0]?.recorded_by : saleLink?.recorded_by;
     items.push({
       id: `debt-${debt.id}`,
       type: "debt",
       title: "Debt recorded",
-      detail: nameOf(debt.customers as { name?: string } | { name?: string }[] | null) || "Customer",
+      detail: "",
+      customer: nameOf(debt.customers as { name?: string } | { name?: string }[] | null),
       amount: Number(debt.amount),
       createdAt: debt.created_at,
-      actor: null,
+      actor: saleActor ? actorName(saleActor) : "Recorded by unknown user",
     });
   }
   for (const payment of payments) {
-    const debt = (Array.isArray(payment.debts) ? payment.debts[0] : payment.debts) as { customers?: { name?: string } | { name?: string }[] } | null;
+    const debt = (Array.isArray(payment.debts) ? payment.debts[0] : payment.debts) as { customers?: { name?: string } | { name?: string }[]; sales?: { recorded_by?: string | null } | { recorded_by?: string | null }[] | null } | null;
+    const paymentSale = debt?.sales;
+    const paymentActor = Array.isArray(paymentSale) ? paymentSale[0]?.recorded_by : paymentSale?.recorded_by;
     items.push({
       id: `payment-${payment.id}`,
       type: "payment",
       title: payment.kind === "initial" ? "Partial sale payment received" : "Debt payment received",
-      detail: nameOf(debt?.customers) || "Customer",
+      detail: "",
+      customer: nameOf(debt?.customers),
       amount: Number(payment.amount),
       createdAt: payment.created_at,
-      actor: null,
+      actor: paymentActor ? actorName(paymentActor) : "Recorded by unknown user",
     });
   }
   for (const product of products ?? []) {
@@ -151,6 +164,7 @@ export async function getActivity() {
       type: "product",
       title: "Product added",
       detail: product.name,
+      customer: null,
       amount: null,
       createdAt: product.created_at,
       actor: null,
@@ -162,6 +176,7 @@ export async function getActivity() {
       type: "customer",
       title: "Customer added",
       detail: customer.name,
+      customer: null,
       amount: null,
       createdAt: customer.created_at,
       actor: null,
@@ -173,6 +188,7 @@ export async function getActivity() {
       type: "staff",
       title: member.user_id ? "Staff joined" : "Staff invited",
       detail: `${member.name} · ${member.role}`,
+      customer: null,
       amount: null,
       createdAt: member.created_at,
       actor: null,

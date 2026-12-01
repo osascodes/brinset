@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { recordSaleAction } from "@/features/sales/actions";
@@ -17,6 +17,8 @@ export default function SaleForm({ products, customers = [], offlineMode = false
   const router = useRouter();
   const [errorMessage, setErrorMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const submitting = useRef(false);
+  const submissionKey = useRef("");
   const [saved, setSaved] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [productId, setProductId] = useState("");
@@ -74,12 +76,15 @@ export default function SaleForm({ products, customers = [], offlineMode = false
 
   const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || submitting.current) return;
+    submitting.current = true;
     setErrorMessage("");
     setSuccessMessage("");
     setPending(true);
     setSaved(false);
+    if (!submissionKey.current) submissionKey.current = crypto.randomUUID();
     const formData = new FormData(event.currentTarget);
+    formData.set("submission_key", submissionKey.current);
     const customerId = String(formData.get("customer_id") || "");
     formData.set("discount", String(discountAmount));
     formData.set("payment_mode", paymentMode);
@@ -126,12 +131,14 @@ export default function SaleForm({ products, customers = [], offlineMode = false
       setDueDate("");
       setSaved(false);
       setErrorMessage("");
+      submissionKey.current = "";
       setSuccessMessage("Sale recorded successfully");
       toast("Sale recorded successfully");
       router.refresh();
     } catch (error: unknown) {
       setErrorMessage(error instanceof Error ? error.message : "Could not record sale.");
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   };
