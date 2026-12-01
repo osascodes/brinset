@@ -8,6 +8,7 @@ import SaleList from "@/features/sales/components/SaleList";
 import SavedList from "@/components/SavedList";
 import OfflineSales from "@/features/sales/components/OfflineSales";
 import { redirect } from "next/navigation";
+import { formatLagosDateTime } from "@/lib/dates";
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<{ today?: string }> }) {
   const params = await searchParams;
@@ -72,7 +73,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               const items = sale.sale_items ?? [];
               return {
                 id: sale.id,
-                when: new Date(sale.created_at).toLocaleString(),
+                when: formatLagosDateTime(sale.created_at),
                 at: sale.created_at,
                 total: Number(sale.total),
                 unpaid: Boolean(sale.unpaid),

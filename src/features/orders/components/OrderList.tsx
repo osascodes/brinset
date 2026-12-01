@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLagosDateTime } from "@/lib/dates";
 import { useMemo, useState } from "react";
 import { updateOrderStatusAction } from "@/features/orders/actions";
 
@@ -135,7 +136,7 @@ export default function OrderList({ orders, focusId = "" }: { orders: Order[]; f
           <div className="flex items-start justify-between">
             <div>
               <p className="font-semibold">Order #{group.number || group.key.slice(0, 6)}</p>
-              <p className="mt-1 text-xs text-zinc-500">{group.created ? new Date(group.created).toLocaleString("en-NG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""}</p>
+              <p className="mt-1 text-xs text-zinc-500">{group.created ? formatLagosDateTime(group.created) : ""}</p>
             </div>
             <span className={`rounded-full px-2 py-1 text-xs font-medium ${toneFor(group.status)}`}>{labelFor(group.status)}</span>
           </div>

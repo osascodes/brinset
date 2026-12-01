@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar } from "lucide-react";
+import { Calendar, ChevronDown } from "lucide-react";
 
 type ChartDay = { key: string; label: string; date: number; total: number };
 
@@ -115,6 +115,7 @@ export default function SalesOverview({ days, from, to, range }: { days: ChartDa
           >
             <Calendar className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{label}</span>
+            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
           </button>
           {open ? (
             <div

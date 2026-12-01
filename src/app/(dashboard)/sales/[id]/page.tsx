@@ -4,6 +4,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { getCurrentBusiness } from "@/features/business/queries";
 import PrintButton from "@/features/sales/components/PrintButton";
 import ShareReceiptButton from "@/features/sales/components/ShareReceiptButton";
+import { formatLagosDateTime } from "@/lib/dates";
 
 export default async function ReceiptPage({
   params,
@@ -25,7 +26,7 @@ export default async function ReceiptPage({
   if (!sale) notFound();
 
   const items = sale.sale_items ?? [];
-  const when = new Date(sale.created_at).toLocaleString();
+  const when = formatLagosDateTime(sale.created_at);
   const subtotal = items.reduce((sum, item) => sum + Number(item.price) * Number(item.quantity), 0);
   const customer = Array.isArray(sale.customers) ? sale.customers[0] : sale.customers;
   const customerName = customer?.name || "";

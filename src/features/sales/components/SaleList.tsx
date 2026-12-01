@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLagosDateTime } from "@/lib/dates";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -34,19 +35,7 @@ function summary(items: SaleItem[]) {
 function formatWhen(value?: string, fallback = "") {
   const date = value ? new Date(value) : null;
   if (!date || Number.isNaN(date.getTime())) return fallback;
-  const datePart = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Africa/Lagos",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(date);
-  const timePart = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Africa/Lagos",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  }).format(date);
-  return `${datePart} · ${timePart}`;
+  return formatLagosDateTime(date).replace(", ", " · ");
 }
 
 export default function SaleList({ sales, todayOnly = false, canVoid = false }: { sales: Sale[]; todayOnly?: boolean; canVoid?: boolean }) {

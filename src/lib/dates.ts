@@ -49,3 +49,28 @@ export function monthEndKey(key: string) {
   const last = new Date(Date.UTC(year, month, 0));
   return last.toISOString().slice(0, 10);
 }
+
+export function formatLagosTime(value?: string | Date | null) {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: LAGOS_TIMEZONE,
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(date);
+}
+
+export function formatLagosDateTime(value?: string | Date | null) {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const datePart = new Intl.DateTimeFormat("en-GB", {
+    timeZone: LAGOS_TIMEZONE,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+  return `${datePart}, ${formatLagosTime(date)}`;
+}

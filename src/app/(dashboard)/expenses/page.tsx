@@ -6,6 +6,7 @@ import ExpenseForm from "@/features/expenses/components/ExpenseForm";
 import OfflineCosts from "@/features/expenses/components/OfflineCosts";
 import CostList from "@/features/expenses/components/CostList";
 import SavedList from "@/components/SavedList";
+import { formatLagosDateTime } from "@/lib/dates";
 
 export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ today?: string }> }) {
   const params = await searchParams;
@@ -62,7 +63,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
             costs={expenses.map((expense) => ({
               id: expense.id,
               title: expense.title,
-              detail: `${expense.category} · ${new Date(expense.created_at).toLocaleString()}`,
+              detail: `${expense.category} · ${formatLagosDateTime(expense.created_at)}`,
               at: expense.created_at,
               amount: Number(expense.amount),
             }))}
