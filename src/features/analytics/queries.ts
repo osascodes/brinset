@@ -26,7 +26,9 @@ const empty = {
   topProducts: [] as { name: string; quantity: number; amount: number; image: string }[],
   lowStock: [] as { name: string; stock: number }[],
   collectedThisWeek: 0,
+  prevCollectedThisWeek: 0,
   outstandingDebts: 0,
+  prevOutstandingDebts: null as number | null,
 };
 
 function inRange(createdAt: string, from: Date, to: Date) {
@@ -157,20 +159,54 @@ export async function getAnalytics(from?: string, to?: string, range?: string) {
     }
   }
 
-  const [{ data: payments }, { data: debts }] = await Promise.all([
-    supabase.from("debt_payments").select("amount, created_at").eq("business_id", business.id).gte("created_at", weekRange.from.toISOString()).lt("created_at", weekRange.to.toISOString()),
-    supabase.from("debts").select("amount, paid, status").eq("business_id", business.id),
+  const [{ data: payments }, { data: debts }, { data: voidedSales }] = await Promise.all([
+    supabase.from("debt_payments").select("debt_id, amount, created_at").eq("business_id", business.id),
+    supabase.from("debts").select("id, amount, paid, status, created_at, sale_id").eq("business_id", business.id),
+    supabase.from("sales").select("id, voided_at").eq("business_id", business.id).eq("status", "voided"),
   ]);
-  const { data: saleDebts } = await supabase.from("debts").select("sale_id, status").eq("business_id", business.id).not("sale_id", "is", null);
-  const salesWithDebt = new Set((saleDebts ?? []).filter((debt) => debt.sale_id && debt.status !== "voided").map((debt) => debt.sale_id));
-  const weekDebtPayments = (payments ?? []).reduce((sum, row) => sum + Number(row.amount), 0);
-  const weekCashSales = rows
-    .filter((sale) => inRange(sale.created_at, weekRange.from, weekRange.to) && !salesWithDebt.has(sale.id))
-    .reduce((sum, sale) => sum + Number(sale.total), 0);
-  const collectedThisWeek = weekDebtPayments + weekCashSales;
+  const salesWithDebt = new Set((debts ?? []).filter((debt) => debt.sale_id && debt.status !== "voided").map((debt) => debt.sale_id));
+  const collectedBetween = (from: Date, to: Date) => {
+    const debtPayments = (payments ?? [])
+      .filter((row) => inRange(row.created_at, from, to))
+      .reduce((sum, row) => sum + Number(row.amount), 0);
+    const cashSales = rows
+      .filter((sale) => inRange(sale.created_at, from, to) && !salesWithDebt.has(sale.id))
+      .reduce((sum, sale) => sum + Number(sale.total), 0);
+    return debtPayments + cashSales;
+  };
+  const collectedThisWeek = collectedBetween(weekRange.from, weekRange.to);
+  const prevCollectedThisWeek = collectedBetween(prevWeekRange.from, prevWeekRange.to);
   const outstandingDebts = (debts ?? [])
     .filter((debt) => debt.status !== "voided")
     .reduce((sum, debt) => sum + Math.max(0, Number(debt.amount) - Number(debt.paid)), 0);
+  const voidedAt = new Map((voidedSales ?? []).map((sale) => [sale.id, sale.voided_at]));
+  const paymentsByDebt = new Map<string, { amount: number; created_at: string }[]>();
+  for (const payment of payments ?? []) {
+    const list = paymentsByDebt.get(payment.debt_id) ?? [];
+    list.push(payment);
+    paymentsByDebt.set(payment.debt_id, list);
+  }
+  const outstandingAt = (cutoff: Date) => {
+    let unreliable = false;
+    let total = 0;
+    for (const debt of debts ?? []) {
+      if (new Date(debt.created_at) >= cutoff) continue;
+      const voidTime = debt.sale_id ? voidedAt.get(debt.sale_id) : null;
+      if (debt.status === "voided") {
+        if (!voidTime) {
+          unreliable = true;
+          continue;
+        }
+        if (new Date(voidTime) < cutoff) continue;
+      }
+      const paidBefore = (paymentsByDebt.get(debt.id) ?? [])
+        .filter((payment) => new Date(payment.created_at) < cutoff)
+        .reduce((sum, payment) => sum + Number(payment.amount), 0);
+      total += Math.max(0, Number(debt.amount) - paidBefore);
+    }
+    return unreliable ? null : total;
+  };
+  const prevOutstandingDebts = outstandingAt(weekRange.from);
 
   const topProducts = [...productTotals.values()].sort((a, b) => b.amount - a.amount).slice(0, 5);
   const lowStock = products
@@ -196,6 +232,8 @@ export async function getAnalytics(from?: string, to?: string, range?: string) {
     topProducts,
     lowStock,
     collectedThisWeek,
+    prevCollectedThisWeek,
     outstandingDebts,
+    prevOutstandingDebts,
   };
 }

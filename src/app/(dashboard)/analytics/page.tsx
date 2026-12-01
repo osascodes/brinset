@@ -47,6 +47,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const monthSalesPct = pct(analytics.monthSales, analytics.prevMonthSales);
   const weekCostsPct = pct(analytics.weekCosts, analytics.prevWeekCosts);
   const leftPct = pct(left, prevLeft);
+  const collectedPct = pct(analytics.collectedThisWeek || 0, analytics.prevCollectedThisWeek || 0);
+  const debtPct = analytics.prevOutstandingDebts === null
+    ? null
+    : pct(analytics.outstandingDebts || 0, analytics.prevOutstandingDebts);
 
   // Appearance config per card (Natural case title, matching icons from mockup 1)
   const cards = [
@@ -100,8 +104,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       tone: "from-emerald-50 to-emerald-100/40",
       accent: "text-emerald-700",
       Icon: Banknote,
-      pct: null,
-      note: "Payments received, not new sales",
+      pct: collectedPct,
+      note: "",
       pctColor: (v: number) => (v >= 0 ? "text-emerald-600" : "text-rose-600"),
       pctArrow: (v: number) => (v >= 0 ? "↑" : "↓"),
     },
@@ -111,10 +115,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       tone: "from-amber-50 to-amber-100/50",
       accent: "text-amber-700",
       Icon: Scale,
-      pct: null,
-      note: "Remaining balances, as of today",
-      pctColor: (v: number) => (v >= 0 ? "text-emerald-600" : "text-rose-600"),
-      pctArrow: (v: number) => (v >= 0 ? "↑" : "↓"),
+      pct: debtPct,
+      note: "",
+      pctColor: (v: number) => (v > 0 ? "text-rose-600" : "text-emerald-600"),
+      pctArrow: (v: number) => (v > 0 ? "↑" : "↓"),
     },
   ];
 
@@ -149,12 +153,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           {cards.map((card) => {
             const Icon = card.Icon;
             return (
-              <div key={card.label} className={`min-w-0 rounded-2xl border border-zinc-100 bg-gradient-to-br ${card.tone} p-4`}>
+              <div key={card.label} className={`min-w-0 rounded-2xl border border-zinc-100 bg-gradient-to-br p-4 dark:border-[#222222] dark:bg-[#0D0D0D] ${card.tone} dark:from-[#0D0D0D] dark:to-[#0D0D0D]`}>
                 <div className="flex items-start gap-1.5">
                   <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${card.accent}`} />
-                  <p className="text-xs font-medium leading-4 text-zinc-600">{card.label}</p>
+                  <p className="text-xs font-medium leading-4 text-zinc-600 dark:text-[#A3A3A3]">{card.label}</p>
                 </div>
-                <p className="mt-2 break-words text-xl font-bold text-zinc-900">₦{Number(card.value).toLocaleString()}</p>
+                <p className="mt-2 break-words text-xl font-bold text-zinc-900 dark:text-white">₦{Number(card.value).toLocaleString()}</p>
                 {card.label === "Net profit this week" && analytics.missingCostUnits > 0 ? (
                   <p className="mt-1.5 text-xs font-medium text-amber-700">⚠ {analytics.missingCostUnits === 1 ? "1 item missing cost" : `${analytics.missingCostUnits} items missing cost`}</p>
                 ) : card.note ? (
@@ -165,7 +169,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                     <span>{Math.abs(card.pct)}%</span>
                   </p>
                 ) : (
-                  <p className="mt-1.5 text-xs text-zinc-400">No prior data</p>
+                  <p className="mt-1.5 text-xs text-zinc-400 dark:text-[#737373]">No prior data</p>
                 )}
               </div>
             );
@@ -175,9 +179,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <SalesOverview days={analytics.chartDays} from={analytics.chartFrom} to={analytics.chartTo} range={analytics.chartRange || "7"} />
 
         {/* Top-selling products — immediately visible after compact chart */}
-        <section className="mt-4 rounded-2xl border border-zinc-200 bg-white p-4">
+        <section className="mt-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold">Top-selling products</h2>
+            <h2 className="font-semibold dark:text-[#A3A3A3]">Top-selling products</h2>
             <a href="/sales" className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF]">View all <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.25} /></a>
           </div>
           <div className="mt-3 space-y-4">
@@ -206,13 +210,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           </div>
         </section>
 
-        <section className="mt-4 rounded-2xl bg-[#635BFF]/10 p-4">
+        <section className="mt-4 rounded-lg bg-[#635BFF]/10 p-4 dark:bg-[#141414]">
           <p className="font-semibold">Recent insights</p>
           <p className="mt-1 text-sm text-zinc-600">{bestDay.total > 0 ? `Your strongest day this week is ${bestDay.label}, with ₦${bestDay.total.toLocaleString()} in sales.` : "Record a few sales and the strongest day will show here."}</p>
         </section>
 
-        <section className="mt-4 rounded-2xl border border-zinc-200 bg-white p-4">
-          <h2 className="font-semibold">Low stock</h2>
+        <section className="mt-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
+          <h2 className="font-semibold dark:text-[#A3A3A3]">Low stock</h2>
           <div className="mt-3 space-y-3">
             {analytics.lowStock.length === 0 ? (
               <p className="text-sm text-zinc-500">Nothing is low.</p>

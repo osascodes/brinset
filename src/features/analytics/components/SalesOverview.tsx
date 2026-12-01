@@ -104,7 +104,7 @@ export default function SalesOverview({ days, from, to, range }: { days: ChartDa
   }
 
   return (
-    <section className="relative mt-5 w-full min-w-0 overflow-visible rounded-2xl border border-zinc-200 bg-white p-4">
+    <section className="relative mt-5 w-full min-w-0 overflow-visible rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#141414]">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-semibold">Sales overview</h2>
         <div className="relative">
@@ -169,8 +169,8 @@ export default function SalesOverview({ days, from, to, range }: { days: ChartDa
         <div className="relative" style={{ height: "180px" }}>
           {scale.ticks.map((tick) => (
             <div key={tick} className="absolute left-0 right-0 flex items-center gap-1" style={{ top: `${((scale.max - tick) / scale.max) * 100}%` }}>
-              <span className="w-12 shrink-0 text-right text-[10px] leading-none text-zinc-400">{formatMoneyShort(tick)}</span>
-              <div className="flex-1 border-t border-zinc-100" />
+              <span className="w-12 shrink-0 text-right text-[10px] leading-none text-zinc-400 dark:text-[#737373]">{formatMoneyShort(tick)}</span>
+              <div className="flex-1 border-t border-zinc-100 dark:border-[#222222]" />
             </div>
           ))}
           <div className="absolute inset-y-0 left-14 right-0 flex items-end gap-1">
@@ -179,11 +179,11 @@ export default function SalesOverview({ days, from, to, range }: { days: ChartDa
               return (
                 <div key={day.key} className="flex h-full min-w-0 flex-1 flex-col items-end justify-end">
                   <div
-                    className={`relative w-full origin-bottom rounded-t-md ${height > 0 ? "bg-[#635BFF]" : "bg-zinc-200"}`}
+                    className={`relative w-full origin-bottom rounded-t-sm ${height > 0 ? "bg-[#635BFF]" : "bg-zinc-200 dark:bg-[#222222]"}`}
                     style={{ height: height > 0 ? `calc(${height}% - 1px)` : "2px", animation: `barRise 600ms ease ${index * 40}ms both` }}
                   >
                     {height > 0 && days.length <= 7 ? (
-                      <span className="absolute -top-5 left-1/2 max-w-[4.2rem] -translate-x-1/2 truncate text-[9px] font-semibold text-zinc-600">{formatMoneyShort(day.total)}</span>
+                      <span className="absolute -top-5 left-1/2 max-w-[4.2rem] -translate-x-1/2 truncate text-[9px] font-semibold text-zinc-600 dark:text-[#A3A3A3]">{formatMoneyShort(day.total)}</span>
                     ) : null}
                   </div>
                 </div>
@@ -191,7 +191,7 @@ export default function SalesOverview({ days, from, to, range }: { days: ChartDa
             })}
           </div>
         </div>
-        <div className="mt-1.5 flex pl-14 text-center text-[10px] text-zinc-500">
+        <div className="mt-1.5 flex pl-14 text-center text-[10px] text-zinc-500 dark:text-[#737373]">
           {days.map((day, index) => {
             const show = days.length <= 10 || index % Math.ceil(days.length / 7) === 0 || index === days.length - 1;
             return (
