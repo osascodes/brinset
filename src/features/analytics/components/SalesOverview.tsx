@@ -104,7 +104,7 @@ export default function SalesOverview({ days, from, to, range }: { days: ChartDa
   }
 
   return (
-    <section className="relative mt-5 w-full min-w-0 overflow-visible rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#141414]">
+    <section className="analytics-surface relative mt-5 w-full min-w-0 overflow-visible rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#141414]">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-semibold">Sales overview</h2>
         <div className="relative">
@@ -200,7 +200,7 @@ export default function SalesOverview({ days, from, to, range }: { days: ChartDa
                 {show ? (
                   <>
                     {days.length <= 10 ? <span className="block font-medium">{day.label}</span> : null}
-                    <span className="block text-zinc-400">{day.date}</span>
+                    <span className="block text-zinc-400 dark:text-[#737373]">{day.date}</span>
                   </>
                 ) : null}
               </span>
@@ -208,7 +208,7 @@ export default function SalesOverview({ days, from, to, range }: { days: ChartDa
           })}
         </div>
       </div>
-      {hasSales ? null : <p className="mt-3 text-xs text-zinc-500">No sales recorded yet. Your sales activity will appear here.</p>}
+      {hasSales ? null : <p className="mt-3 text-xs text-zinc-500 dark:text-[#737373]">No sales recorded yet. Your sales activity will appear here.</p>}
     </section>
   );
 }

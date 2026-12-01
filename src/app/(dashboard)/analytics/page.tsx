@@ -151,7 +151,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <div className="flex items-start justify-between gap-3">
           <div>
             <h1 className="text-3xl font-semibold">Analytics</h1>
-            <p className="mt-1 text-sm text-zinc-500">Understand your business performance</p>
+            <p className="mt-1 text-sm text-zinc-500 dark:text-[#737373]">Understand your business performance</p>
           </div>
 
         </div>
@@ -161,12 +161,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           {cards.map((card) => {
             const Icon = card.Icon;
             return (
-              <div key={card.label} className={`min-w-0 rounded-2xl border border-zinc-100 bg-gradient-to-br p-4 dark:border-[#222222] dark:bg-[#0D0D0D] ${card.tone} dark:from-[#0D0D0D] dark:to-[#0D0D0D]`}>
+              <div key={card.label} className={`analytics-card min-w-0 rounded-2xl border border-zinc-100 bg-gradient-to-br p-4 dark:border-[#222222] dark:bg-[#0D0D0D] ${card.tone} dark:from-[#0D0D0D] dark:to-[#0D0D0D]`}>
                 <div className="flex items-start gap-1.5">
                   <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${card.accent}`} />
-                  <p className="text-xs font-medium leading-4 text-zinc-600 dark:text-[#A3A3A3]">{card.label}</p>
+                  <p className="analytics-heading text-xs font-medium leading-4 text-zinc-600 dark:text-[#A3A3A3]">{card.label}</p>
                 </div>
-                <p className="mt-2 break-words text-xl font-bold text-zinc-900 dark:text-white">₦{Number(card.value).toLocaleString()}</p>
+                <p className="analytics-figure mt-2 break-words text-xl font-bold text-zinc-900 dark:text-white">₦{Number(card.value).toLocaleString()}</p>
                 {card.label === "Net profit this week" && analytics.missingCostUnits > 0 ? (
                   <p className="mt-1.5 text-xs font-medium text-amber-700">⚠ {analytics.missingCostUnits === 1 ? "1 item missing cost" : `${analytics.missingCostUnits} items missing cost`}</p>
                 ) : card.note ? (
@@ -187,7 +187,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <SalesOverview days={analytics.chartDays} from={analytics.chartFrom} to={analytics.chartTo} range={analytics.chartRange || "7"} />
 
         {/* Top-selling products — immediately visible after compact chart */}
-        <section className="mt-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
+        <section className="analytics-card mt-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold dark:text-[#A3A3A3]">Top-selling products</h2>
             <a href={productHref} className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF]">View all <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.25} /></a>
@@ -218,12 +218,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           </div>
         </section>
 
-        <section className="mt-4 rounded-lg bg-[#635BFF]/10 p-4 dark:bg-[#141414]">
+        <section className="analytics-surface mt-4 rounded-lg bg-[#635BFF]/10 p-4 dark:bg-[#141414]">
           <p className="font-semibold">Recent insights</p>
           <p className="mt-1 text-sm text-zinc-600 dark:text-[#A3A3A3]">{bestDay.total > 0 ? `Your strongest day this week is ${bestDay.label}, with ₦${bestDay.total.toLocaleString()} in sales.` : "Record a few sales this week and the strongest day will show here."}</p>
         </section>
 
-        <section className="mt-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
+        <section className="analytics-card mt-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
           <h2 className="font-semibold dark:text-[#A3A3A3]">Low stock</h2>
           <div className="mt-3 space-y-3">
             {analytics.lowStock.length === 0 ? (

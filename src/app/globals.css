@@ -395,3 +395,19 @@ input[type="date"] {
   background-size: 1rem;
   padding-right: 2rem;
 }
+
+html.dark .analytics-card {
+  background-color: #0D0D0D !important;
+  background-image: none !important;
+  border-color: #222222 !important;
+}
+html.dark .analytics-card .analytics-heading {
+  color: #A3A3A3;
+}
+html.dark .analytics-card .analytics-figure {
+  color: #FFFFFF;
+}
+html.dark .analytics-surface {
+  background-color: #141414 !important;
+  border-color: #222222 !important;
+}
