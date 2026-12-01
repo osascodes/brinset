@@ -122,7 +122,15 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     },
   ];
 
-  const bestDay = analytics.days.reduce((best, day) => day.total > best.total ? day : best, analytics.days[0] || { label: "", total: 0 });
+  const insightDays = analytics.weekDays?.length ? analytics.weekDays : analytics.days;
+  const bestDay = insightDays.reduce((best, day) => day.total > best.total ? day : best, insightDays[0] || { label: "", total: 0 });
+  const topShown = analytics.topProducts.slice(0, 5);
+  const topMax = Math.max(...topShown.map((item) => item.quantity), 1);
+  const productQuery = new URLSearchParams();
+  if (params.range) productQuery.set("range", params.range);
+  if (params.from) productQuery.set("from", params.from);
+  if (params.to) productQuery.set("to", params.to);
+  const productHref = `/analytics/products${productQuery.toString() ? `?${productQuery}` : ""}`;
 
   return (
     <>
@@ -182,13 +190,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <section className="mt-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold dark:text-[#A3A3A3]">Top-selling products</h2>
-            <a href="/sales" className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF]">View all <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.25} /></a>
+            <a href={productHref} className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF]">View all <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.25} /></a>
           </div>
           <div className="mt-3 space-y-4">
-            {analytics.topProducts.length === 0 ? (
+            {topShown.length === 0 ? (
               <p className="text-sm text-zinc-500">No sales yet.</p>
             ) : (
-              analytics.topProducts.map((product) => (
+              topShown.map((product) => (
                 <div key={product.name} className="flex items-center gap-3">
                   {product.image ? (
                     <img src={product.image} alt="" className="h-10 w-10 rounded-xl object-cover" />
@@ -201,7 +209,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                       <p className="shrink-0 text-zinc-500">{product.quantity} sold</p>
                     </div>
                     <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-zinc-100">
-                      <div className="h-full rounded-full bg-[#635BFF]" style={{ width: `${Math.max(8, Math.round((product.quantity / Math.max(...analytics.topProducts.map((item) => item.quantity), 1)) * 100))}%` }} />
+                      <div className="h-full rounded-full bg-[#635BFF]" style={{ width: `${Math.round((product.quantity / topMax) * 100)}%` }} />
                     </div>
                   </div>
                 </div>
@@ -212,7 +220,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
         <section className="mt-4 rounded-lg bg-[#635BFF]/10 p-4 dark:bg-[#141414]">
           <p className="font-semibold">Recent insights</p>
-          <p className="mt-1 text-sm text-zinc-600">{bestDay.total > 0 ? `Your strongest day this week is ${bestDay.label}, with ₦${bestDay.total.toLocaleString()} in sales.` : "Record a few sales and the strongest day will show here."}</p>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-[#A3A3A3]">{bestDay.total > 0 ? `Your strongest day this week is ${bestDay.label}, with ₦${bestDay.total.toLocaleString()} in sales.` : "Record a few sales this week and the strongest day will show here."}</p>
         </section>
 
         <section className="mt-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">

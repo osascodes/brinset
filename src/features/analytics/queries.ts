@@ -19,6 +19,7 @@ const empty = {
   prevWeekCosts: 0,
   prevNetProfit: 0,
   days: [] as { label: string; date: number; total: number }[],
+  weekDays: [] as { key: string; label: string; date: number; total: number }[],
   chartDays: [] as { key: string; label: string; date: number; total: number }[],
   chartFrom: "",
   chartTo: "",
@@ -133,6 +134,16 @@ export async function getAnalytics(from?: string, to?: string, range?: string) {
       total,
     };
   });
+  const weekDays = [];
+  for (let key = thisWeekStart; key <= todayKey && key < addDateKey(thisWeekStart, 7); key = addDateKey(key, 1)) {
+    const range = lagosDayRange(key);
+    weekDays.push({
+      key,
+      label: new Date(`${key}T12:00:00Z`).toLocaleDateString("en-NG", { weekday: "long", timeZone: "UTC" }),
+      date: Number(key.slice(8, 10)),
+      total: sumSales(rows, range.start, range.end),
+    });
+  }
 
   const chartDays = [];
   for (let key = rangeStart; key <= rangeEnd; key = addDateKey(key, 1)) {
@@ -208,7 +219,7 @@ export async function getAnalytics(from?: string, to?: string, range?: string) {
   };
   const prevOutstandingDebts = outstandingAt(weekRange.from);
 
-  const topProducts = [...productTotals.values()].sort((a, b) => b.amount - a.amount).slice(0, 5);
+  const topProducts = [...productTotals.values()].sort((a, b) => b.quantity - a.quantity || b.amount - a.amount || a.name.localeCompare(b.name));
   const lowStock = products
     .filter((product) => product.stock <= product.low_stock_at)
     .slice(0, 5)
@@ -225,6 +236,7 @@ export async function getAnalytics(from?: string, to?: string, range?: string) {
     prevWeekCosts,
     prevNetProfit: netProfit(prevWeekSales, prevProfit.cogs, prevWeekCosts),
     days,
+    weekDays,
     chartDays,
     chartFrom: rangeStart,
     chartTo: rangeEnd,

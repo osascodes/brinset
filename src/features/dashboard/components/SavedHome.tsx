@@ -72,6 +72,9 @@ function getTimeAgo(dateStr?: string) {
 export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0 }: { snapshot?: Snapshot | null; offline?: boolean; unreadAlerts?: number }) {
   const [saved, setSaved] = useState<Snapshot | null>(snapshot || null);
   const [menu, setMenu] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
 
   useEffect(() => {
     if (snapshot) {
@@ -236,16 +239,47 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0 
                   <span className="flex-1 font-medium">Change Password</span>
                   <ChevronRight className="h-4 w-4 text-zinc-400" />
                 </Link>
-                <form action={logoutAction} className="border-t border-zinc-100 pt-2">
-                  <button type="submit" className="flex items-center gap-2 py-2 text-sm font-medium text-rose-600">
-                    <LogOut className="h-4 w-4" /> Log Out
+                <div className="border-t border-zinc-100 pt-2">
+                  <button type="button" onClick={() => { setLogoutError(""); setConfirmLogout(true); }} className="flex items-center gap-2 py-2 text-sm font-medium text-rose-600">
+                    <LogOut className="h-4 w-4" /> Log out
                   </button>
-                </form>
+                </div>
               </div>
             ) : null}
           </div>
         </div>
         {offline ? <p className="mt-2 text-xs text-zinc-500">Last saved numbers</p> : null}
+        {confirmLogout ? (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 px-4">
+            <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 dark:border-[#222222] dark:bg-[#0D0D0D]">
+              <h2 className="text-lg font-semibold">Log out?</h2>
+              <p className="mt-1 text-sm text-zinc-500 dark:text-[#A3A3A3]">Are you sure you want to log out of your Brinset account?</p>
+              {logoutError ? <p className="mt-2 text-sm text-rose-600">{logoutError}</p> : null}
+              <div className="mt-5 flex gap-2">
+                <button type="button" onClick={() => setConfirmLogout(false)} disabled={loggingOut} className="h-11 flex-1 rounded-lg border border-zinc-200 text-sm font-semibold dark:border-[#222222]">Cancel</button>
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={async () => {
+                    setLoggingOut(true);
+                    setLogoutError("");
+                    try {
+                      await logoutAction();
+                    } catch (error) {
+                      const digest = typeof error === "object" && error && "digest" in error ? String(error.digest) : "";
+                      if (digest.startsWith("NEXT_REDIRECT")) throw error;
+                      setLoggingOut(false);
+                      setLogoutError(error instanceof Error ? error.message : "Could not log out. Try again.");
+                    }
+                  }}
+                  className="h-11 flex-1 rounded-lg bg-rose-600 text-sm font-semibold text-white disabled:opacity-70"
+                >
+                  {loggingOut ? "Logging out..." : "Log out"}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         {/* Upgrade 2 — Taller rounded-xl buttons with subtle elevation */}
         <div className="mt-5 flex gap-2">
@@ -306,7 +340,7 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0 
         <section className="mt-8">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-zinc-900">Recent activity</h2>
-            <Link href="/activity" className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF] hover:underline">
+            <Link href="/activity" prefetch className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF] hover:underline">
               View all <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.25} />
             </Link>
           </div>

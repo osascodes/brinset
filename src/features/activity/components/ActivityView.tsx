@@ -1,0 +1,153 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Banknote, Box, Receipt, ShoppingBag, ShoppingCart, UserPlus, Users, Wallet, XCircle } from "lucide-react";
+import type { ActivityItem, ActivityType } from "@/features/activity/queries";
+import { lagosDateKey, lagosDayRange, weekStartKey } from "@/lib/dates";
+
+const filters: { id: "all" | ActivityType; label: string }[] = [
+  { id: "all", label: "All activity" },
+  { id: "sale", label: "Sales" },
+  { id: "payment", label: "Payments" },
+  { id: "debt", label: "Debts" },
+  { id: "expense", label: "Expenses" },
+  { id: "product", label: "Products" },
+  { id: "order", label: "Orders" },
+  { id: "customer", label: "Customers" },
+  { id: "staff", label: "Staff" },
+];
+
+const ranges = [
+  { id: "all", label: "All dates" },
+  { id: "today", label: "Today" },
+  { id: "week", label: "This week" },
+  { id: "month", label: "This month" },
+] as const;
+
+function iconFor(type: ActivityType) {
+  if (type === "sale") return { Icon: ShoppingCart, wrap: "bg-[#635BFF]/15 text-[#635BFF]" };
+  if (type === "void") return { Icon: XCircle, wrap: "bg-rose-500/15 text-rose-500" };
+  if (type === "payment") return { Icon: Wallet, wrap: "bg-amber-500/15 text-amber-500" };
+  if (type === "debt") return { Icon: Banknote, wrap: "bg-amber-500/15 text-amber-500" };
+  if (type === "expense") return { Icon: Receipt, wrap: "bg-rose-500/15 text-rose-500" };
+  if (type === "product") return { Icon: Box, wrap: "bg-emerald-500/15 text-emerald-500" };
+  if (type === "order") return { Icon: ShoppingBag, wrap: "bg-[#635BFF]/15 text-[#635BFF]" };
+  if (type === "customer") return { Icon: UserPlus, wrap: "bg-sky-500/15 text-sky-500" };
+  return { Icon: Users, wrap: "bg-zinc-500/15 text-zinc-400" };
+}
+
+function dayLabel(value: string) {
+  const key = lagosDateKey(new Date(value));
+  const today = lagosDateKey(new Date());
+  const yesterday = lagosDateKey(new Date(Date.now() - 86400000));
+  const time = new Date(value).toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" });
+  if (key === today) return `Today, ${time}`;
+  if (key === yesterday) return `Yesterday, ${time}`;
+  const date = new Date(value).toLocaleDateString("en-NG", { day: "numeric", month: "short", timeZone: "Africa/Lagos" });
+  return `${date}, ${time}`;
+}
+
+function groupLabel(value: string) {
+  const key = lagosDateKey(new Date(value));
+  const today = lagosDateKey(new Date());
+  const yesterday = lagosDateKey(new Date(Date.now() - 86400000));
+  if (key === today) return "Today";
+  if (key === yesterday) return "Yesterday";
+  return new Date(value).toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "short", timeZone: "Africa/Lagos" });
+}
+
+export default function ActivityView({ items, today, week }: { items: ActivityItem[]; today: number; week: number }) {
+  const [type, setType] = useState<(typeof filters)[number]["id"]>("all");
+  const [range, setRange] = useState<(typeof ranges)[number]["id"]>("all");
+  const [open, setOpen] = useState(false);
+
+  const filtered = useMemo(() => {
+    const todayKey = lagosDateKey(new Date());
+    const monthKey = todayKey.slice(0, 7);
+    return items.filter((item) => {
+      if (type !== "all" && item.type !== type && !(type === "sale" && item.type === "void")) return false;
+      const key = lagosDateKey(new Date(item.createdAt));
+      if (range === "today") return key === todayKey;
+      if (range === "week") {
+        const start = lagosDayRange(weekStartKey(todayKey)).start;
+        return new Date(item.createdAt) >= start;
+      }
+      if (range === "month") return key.startsWith(monthKey);
+      return true;
+    });
+  }, [items, type, range]);
+
+  const groups = filtered.reduce<{ label: string; items: ActivityItem[] }[]>((list, item) => {
+    const label = groupLabel(item.createdAt);
+    const current = list[list.length - 1];
+    if (!current || current.label !== label) list.push({ label, items: [item] });
+    else current.items.push(item);
+    return list;
+  }, []);
+
+  return (
+    <div className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
+      <div className="flex items-start justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Activity</h1>
+        <button type="button" onClick={() => setOpen((value) => !value)} className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-500">
+          {filters.find((item) => item.id === type)?.label}
+        </button>
+      </div>
+      <p className="mt-1 text-sm text-zinc-500 dark:text-[#A3A3A3]">A record of what's happening in your business.</p>
+      {open ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {filters.map((item) => (
+            <button key={item.id} type="button" onClick={() => { setType(item.id); setOpen(false); }} className={`rounded-full px-3 py-1 text-xs font-medium ${type === item.id ? "bg-[#635BFF] text-white" : "bg-zinc-100 text-zinc-600 dark:bg-[#141414] dark:text-[#A3A3A3]"}`}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <div className="rounded-xl bg-zinc-100 p-3 dark:bg-[#141414]">
+          <p className="text-sm text-zinc-500 dark:text-[#A3A3A3]">Today</p>
+          <p className="mt-1 text-xl font-semibold">{today} {today === 1 ? "activity" : "activities"}</p>
+        </div>
+        <div className="rounded-xl bg-zinc-100 p-3 dark:bg-[#141414]">
+          <p className="text-sm text-zinc-500 dark:text-[#A3A3A3]">This week</p>
+          <p className="mt-1 text-xl font-semibold">{week} {week === 1 ? "activity" : "activities"}</p>
+        </div>
+      </div>
+      <div className="mt-5 flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Recent history</h2>
+        <select value={range} onChange={(event) => setRange(event.target.value as typeof range)} className="max-w-[9.5rem] bg-transparent text-right text-sm text-zinc-500 outline-none dark:text-[#A3A3A3]">
+          {ranges.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+      </div>
+      <div className="mt-3 divide-y divide-zinc-100 dark:divide-[#222222]">
+        {groups.length === 0 ? (
+          <p className="py-6 text-sm text-zinc-500 dark:text-[#737373]">No activity for this filter.</p>
+        ) : groups.map((group) => (
+          <div key={group.label} className="py-3">
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-400 dark:text-[#737373]">{group.label}</p>
+            <div className="space-y-4">
+              {group.items.map((item) => {
+                const { Icon, wrap } = iconFor(item.type);
+                const incoming = item.type === "sale" || item.type === "payment";
+                return (
+                  <div key={item.id} className="flex items-start gap-3">
+                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${wrap}`}>
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold">{item.title}</p>
+                      <p className="mt-0.5 text-sm text-zinc-500 dark:text-[#A3A3A3]">{item.detail} · {dayLabel(item.createdAt)}{item.actor ? ` · ${item.actor}` : ""}</p>
+                      {item.amount !== null ? (
+                        <p className={`mt-1 text-sm font-semibold ${incoming ? "text-emerald-500" : item.type === "expense" || item.type === "void" ? "text-zinc-500 dark:text-[#A3A3A3]" : "text-zinc-900 dark:text-white"}`}>₦{item.amount.toLocaleString()}</p>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
