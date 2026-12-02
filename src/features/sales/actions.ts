@@ -51,7 +51,15 @@ export async function recordSaleAction(formData: FormData) {
       saleId = createdId;
     }
 
-    if (discount > 0) {
+    const { data: saleState, error: saleError } = await supabase
+      .from("sales")
+      .select("total, discount, customer_id")
+      .eq("id", saleId)
+      .eq("business_id", business.id)
+      .single();
+    if (saleError || !saleState) return { error: saleError?.message || "Could not read the sale" };
+
+    if (discount > 0 && Number(saleState.discount || 0) === 0) {
       const { error: discountError } = await supabase.rpc("apply_sale_discount", {
         p_sale_id: saleId,
         p_discount: discount,
@@ -59,7 +67,7 @@ export async function recordSaleAction(formData: FormData) {
       if (discountError) return { error: discountError.message };
     }
 
-    if (customerId) {
+    if (customerId && saleState.customer_id !== customerId) {
       const { error: linkError } = await supabase.rpc("set_sale_customer", {
         p_sale_id: saleId,
         p_customer_id: customerId,
@@ -68,35 +76,25 @@ export async function recordSaleAction(formData: FormData) {
     }
 
     if (paymentMode === "unpaid" || paymentMode === "partial") {
-      const { data: sale, error: saleError } = await supabase
+      const { data: priced, error: pricedError } = await supabase
         .from("sales")
         .select("total")
         .eq("id", saleId)
+        .eq("business_id", business.id)
         .single();
-      if (saleError || !sale) return { error: saleError?.message || "Could not read the sale total" };
-      if (paymentMode === "partial" && (received <= 0 || received >= Number(sale.total))) {
+      if (pricedError || !priced) return { error: pricedError?.message || "Could not read the sale total" };
+      if (paymentMode === "partial" && (received <= 0 || received >= Number(priced.total))) {
         return { error: "Amount received must be more than 0 and less than the total" };
       }
 
-      const { data: existingDebt } = await supabase
-        .from("debts")
-        .select("id")
-        .eq("business_id", business.id)
-        .eq("sale_id", saleId)
-        .neq("status", "voided")
-        .maybeSingle();
-      let debtId = existingDebt?.id || null;
-      if (!debtId) {
-        const { data: createdDebt, error: debtError } = await supabase.rpc("create_sale_debt", {
-          p_business_id: business.id,
-          p_customer_id: customerId,
-          p_amount: sale.total,
-          p_note: paymentMode === "partial" ? "Shop sale, partly paid" : "Shop sale on credit",
-          p_sale_id: saleId,
-        });
-        if (debtError || !createdDebt) return { error: debtError?.message || "Could not add the debt" };
-        debtId = createdDebt;
-      }
+      const { data: debtId, error: debtError } = await supabase.rpc("attach_sale_credit", {
+        p_sale_id: saleId,
+        p_customer_id: customerId,
+        p_amount: priced.total,
+        p_note: paymentMode === "partial" ? "Shop sale, partly paid" : "Shop sale on credit",
+        p_received: paymentMode === "partial" ? received : 0,
+      });
+      if (debtError || !debtId) return { error: debtError?.message || "Could not add the debt" };
 
       const lagosToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
       const tomorrow = new Date(`${lagosToday}T12:00:00Z`);
@@ -105,27 +103,6 @@ export async function recordSaleAction(formData: FormData) {
       if (dueDate) {
         const { error: dueError } = await supabase.from("debts").update({ due_date: dueDate }).eq("id", debtId).eq("business_id", business.id);
         if (dueError) return { error: dueError.message };
-      }
-
-      if (paymentMode === "partial") {
-        const { data: existingPayment } = await supabase
-          .from("debt_payments")
-          .select("id")
-          .eq("business_id", business.id)
-          .eq("debt_id", debtId)
-          .eq("kind", "initial")
-          .maybeSingle();
-        if (!existingPayment) {
-          const { error: paidError } = await supabase.from("debts").update({ paid: received }).eq("id", debtId).eq("business_id", business.id);
-          if (paidError) return { error: paidError.message };
-          const { error: paymentError } = await supabase.from("debt_payments").insert({
-            business_id: business.id,
-            debt_id: debtId,
-            amount: received,
-            kind: "initial",
-          });
-          if (paymentError) return { error: paymentError.message };
-        }
       }
     }
 
