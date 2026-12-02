@@ -33,46 +33,41 @@ export async function recordSaleAction(formData: FormData) {
     if (!business) return { error: "Create your business first" };
 
     const supabase = await createServerSupabase();
-    const { data: existingSale } = await supabase
-      .from("sales")
-      .select("id")
-      .eq("business_id", business.id)
-      .eq("idempotency_key", submissionKey)
-      .maybeSingle();
-
-    let saleId = existingSale?.id || null;
-    if (!saleId) {
-      const { data: createdId, error } = await supabase.rpc("record_cart_sale_once", {
-        p_business_id: business.id,
-        p_items: items,
-        p_key: submissionKey,
-      });
-      if (error || !createdId) return { error: error?.message || "Could not record the sale" };
-      saleId = createdId;
-    }
+    const { data: saleId, error: saleCreateError } = await supabase.rpc("record_cart_sale_once", {
+      p_business_id: business.id,
+      p_items: items,
+      p_key: submissionKey,
+    });
+    if (saleCreateError || !saleId) return { error: saleCreateError?.message || "Could not record the sale" };
 
     const { data: saleState, error: saleError } = await supabase
       .from("sales")
-      .select("total, discount, customer_id")
+      .select("total, discount, customer_id, status")
       .eq("id", saleId)
       .eq("business_id", business.id)
       .single();
     if (saleError || !saleState) return { error: saleError?.message || "Could not read the sale" };
+    if (saleState.status === "voided") return { error: "This sale is voided" };
 
-    if (discount > 0 && Number(saleState.discount || 0) === 0) {
+    const existingDiscount = Number(saleState.discount || 0);
+    if (discount > 0 && existingDiscount === 0) {
       const { error: discountError } = await supabase.rpc("apply_sale_discount", {
         p_sale_id: saleId,
         p_discount: discount,
       });
       if (discountError) return { error: discountError.message };
+    } else if (existingDiscount > 0 && Math.abs(existingDiscount - discount) > 0.009) {
+      return { error: "This submission already has a different discount" };
     }
 
-    if (customerId && saleState.customer_id !== customerId) {
+    if (customerId && !saleState.customer_id) {
       const { error: linkError } = await supabase.rpc("set_sale_customer", {
         p_sale_id: saleId,
         p_customer_id: customerId,
       });
       if (linkError) return { error: linkError.message };
+    } else if (customerId && saleState.customer_id && saleState.customer_id !== customerId) {
+      return { error: "This submission already belongs to a different customer" };
     }
 
     if (paymentMode === "unpaid" || paymentMode === "partial") {

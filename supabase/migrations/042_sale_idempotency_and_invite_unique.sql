@@ -1,6 +1,6 @@
--- Prevent duplicate sale submissions and keep pending staff invites unique.
--- Does not modify or delete existing financial records.
--- Safe to review and run once on the existing production database.
+-- Idempotent sale submission and pending-invite conflict check.
+-- Does not modify or delete existing sales, debts, payments, stock, or invitations.
+-- Do not drop functions. Do not use CASCADE.
 
 alter table public.sales
   add column if not exists idempotency_key text;
@@ -9,16 +9,14 @@ create unique index if not exists sales_business_idempotency_key_idx
   on public.sales (business_id, idempotency_key)
   where idempotency_key is not null;
 
--- The pending-invite index was first added in migration 037.
--- Check for conflicts before creating it. Do not delete invitations.
+-- Migration 037 already defines staff_pending_email_idx as:
+-- (business_id, lower(email)) where user_id is null and active and invite_revoked_at is null.
+-- Do not create a second definition. Only report conflicts.
 do $$
 declare
   v_conflicts text;
 begin
-  select string_agg(
-    format('%s | %s | %s', business_id, lower(email), id),
-    E'\n'
-  )
+  select string_agg(format('%s | %s | %s', business_id, lower(email), id), E'\n')
   into v_conflicts
   from (
     select business_id, email, id
@@ -30,10 +28,7 @@ begin
       and (business_id, lower(email)) in (
         select business_id, lower(email)
         from public.staff_members
-        where user_id is null
-          and active = true
-          and invite_revoked_at is null
-          and email is not null
+        where user_id is null and active = true and invite_revoked_at is null and email is not null
         group by business_id, lower(email)
         having count(*) > 1
       )
@@ -42,7 +37,7 @@ begin
 
   if v_conflicts is not null then
     raise exception using
-      message = 'Pending staff invite conflicts found. Do not delete them. Mark the older duplicate as revoked, then rerun this migration.',
+      message = 'Pending staff invite conflicts found. Do not delete them. Revoke the older duplicate, then rerun.',
       detail = v_conflicts,
       hint = 'update public.staff_members set active = false, invite_revoked_at = now() where id = <older-invite-id>;';
   end if;
@@ -50,10 +45,33 @@ end $$;
 
 create unique index if not exists staff_pending_email_idx
   on public.staff_members (business_id, lower(email))
-  where user_id is null
-    and active = true
-    and invite_revoked_at is null
-    and email is not null;
+  where user_id is null and active = true and invite_revoked_at is null;
+
+-- One initial payment per debt. Existing duplicates must be reviewed, not deleted here.
+do $$
+declare
+  v_duplicates text;
+begin
+  select string_agg(format('%s | %s', debt_id, id), E'\n')
+  into v_duplicates
+  from public.debt_payments
+  where kind = 'initial'
+    and debt_id in (
+      select debt_id from public.debt_payments
+      where kind = 'initial'
+      group by debt_id
+      having count(*) > 1
+    );
+  if v_duplicates is not null then
+    raise exception using
+      message = 'Duplicate initial payments found. Review them before creating the unique index.',
+      detail = v_duplicates;
+  end if;
+end $$;
+
+create unique index if not exists debt_payments_one_initial_idx
+  on public.debt_payments (debt_id)
+  where kind = 'initial';
 
 create or replace function public.record_cart_sale_once(
   p_business_id uuid,
@@ -76,6 +94,8 @@ declare
   v_stock integer;
   v_sale_id uuid;
   v_total numeric := 0;
+  v_requested integer;
+  v_stored integer;
 begin
   if p_key is null or length(trim(p_key)) < 8 then
     raise exception 'Missing submission key';
@@ -91,10 +111,27 @@ begin
 
   select id into v_existing
   from public.sales
-  where business_id = p_business_id
-    and idempotency_key = p_key
+  where business_id = p_business_id and idempotency_key = p_key
   limit 1;
+
   if v_existing is not null then
+    select count(*) into v_requested from jsonb_array_elements(p_items);
+    select count(*) into v_stored from public.sale_items where sale_id = v_existing;
+    if v_requested <> v_stored then
+      raise exception 'This submission key already belongs to a different sale';
+    end if;
+    if exists (
+      select 1
+      from jsonb_array_elements(p_items) as requested
+      where not exists (
+        select 1 from public.sale_items si
+        where si.sale_id = v_existing
+          and si.product_id = (requested->>'product_id')::uuid
+          and si.quantity = (requested->>'quantity')::integer
+      )
+    ) then
+      raise exception 'This submission key already belongs to a different sale';
+    end if;
     return v_existing;
   end if;
 
@@ -149,13 +186,21 @@ as $$
 declare
   v_business_id uuid;
   v_total numeric;
-  v_debt_id uuid;
+  v_status text;
+  v_debt public.debts%rowtype;
+  v_initial numeric;
 begin
-  if p_amount <= 0 then
+  if p_amount is null or p_amount <= 0 then
     raise exception 'Amount must be greater than 0';
   end if;
+  if p_received is null or p_received < 0 then
+    raise exception 'Amount received cannot be negative';
+  end if;
+  if p_received >= p_amount then
+    raise exception 'Amount received must be less than the sale total';
+  end if;
 
-  select business_id, total into v_business_id, v_total
+  select business_id, total, status into v_business_id, v_total, v_status
   from public.sales
   where id = p_sale_id;
   if v_business_id is null then
@@ -163,6 +208,12 @@ begin
   end if;
   if not public.is_business_member(v_business_id) then
     raise exception 'Not allowed';
+  end if;
+  if v_status = 'voided' then
+    raise exception 'This sale is voided';
+  end if;
+  if abs(v_total - p_amount) > 0.009 then
+    raise exception 'Debt amount does not match the sale total';
   end if;
   if not exists (
     select 1 from public.customers c
@@ -173,36 +224,59 @@ begin
 
   perform pg_advisory_xact_lock(hashtext(p_sale_id::text || ':credit'));
 
-  select id into v_debt_id
+  if exists (
+    select 1 from public.debts
+    where business_id = v_business_id and sale_id = p_sale_id and status = 'voided'
+  ) and not exists (
+    select 1 from public.debts
+    where business_id = v_business_id and sale_id = p_sale_id and status is distinct from 'voided'
+  ) then
+    raise exception 'This sale already has a voided debt. Create a new sale instead of retrying.';
+  end if;
+
+  select * into v_debt
   from public.debts
   where business_id = v_business_id
     and sale_id = p_sale_id
     and status is distinct from 'voided'
   order by created_at
-  limit 1;
+  limit 1
+  for update;
 
-  if v_debt_id is null then
+  if v_debt.id is not null then
+    if v_debt.customer_id <> p_customer_id then
+      raise exception 'This sale already has a debt for a different customer';
+    end if;
+    if abs(v_debt.amount - p_amount) > 0.009 then
+      raise exception 'This sale already has a debt for a different amount';
+    end if;
+  else
     insert into public.debts (business_id, customer_id, amount, note, sale_id)
     values (v_business_id, p_customer_id, p_amount, nullif(p_note, ''), p_sale_id)
-    returning id into v_debt_id;
+    returning * into v_debt;
   end if;
 
-  if p_received > 0 then
-    if not exists (
-      select 1 from public.debt_payments
-      where business_id = v_business_id
-        and debt_id = v_debt_id
-        and kind = 'initial'
-    ) then
-      update public.debts
-      set paid = p_received
-      where id = v_debt_id and business_id = v_business_id;
-      insert into public.debt_payments (business_id, debt_id, amount, kind)
-      values (v_business_id, v_debt_id, p_received, 'initial');
+  select amount into v_initial
+  from public.debt_payments
+  where business_id = v_business_id and debt_id = v_debt.id and kind = 'initial'
+  limit 1;
+
+  if p_received = 0 then
+    if v_initial is not null then
+      raise exception 'This debt already has an initial payment';
     end if;
+    return v_debt.id;
   end if;
 
-  return v_debt_id;
+  if v_initial is null then
+    update public.debts set paid = p_received where id = v_debt.id and business_id = v_business_id;
+    insert into public.debt_payments (business_id, debt_id, amount, kind)
+    values (v_business_id, v_debt.id, p_received, 'initial');
+  elsif abs(v_initial - p_received) > 0.009 or abs(coalesce(v_debt.paid, 0) - p_received) > 0.009 then
+    raise exception 'Existing initial payment does not match the requested amount';
+  end if;
+
+  return v_debt.id;
 end;
 $$;
 
