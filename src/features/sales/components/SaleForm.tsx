@@ -19,6 +19,7 @@ export default function SaleForm({ products, customers = [], offlineMode = false
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
   const submissionKey = useRef("");
+  const resolvedDue = useRef("");
   const [saved, setSaved] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [productId, setProductId] = useState("");
@@ -82,15 +83,21 @@ export default function SaleForm({ products, customers = [], offlineMode = false
     setSuccessMessage("");
     setPending(true);
     setSaved(false);
-    if (!submissionKey.current) submissionKey.current = crypto.randomUUID();
+    if (!submissionKey.current) {
+      submissionKey.current = crypto.randomUUID();
+      const lagosToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const tomorrow = new Date(`${lagosToday}T12:00:00Z`);
+      tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+      resolvedDue.current = dueMode === "today" ? lagosToday : dueMode === "tomorrow" ? tomorrow.toISOString().slice(0, 10) : dueDate;
+    }
     const formData = new FormData(event.currentTarget);
     formData.set("submission_key", submissionKey.current);
+    formData.set("due_date", resolvedDue.current);
     const customerId = String(formData.get("customer_id") || "");
     formData.set("discount", String(discountAmount));
     formData.set("payment_mode", paymentMode);
     formData.set("amount_received", String(amountReceived));
     formData.set("due_mode", dueMode);
-    formData.set("due_date", dueDate);
     try {
       const payload = {
         id: crypto.randomUUID(),
@@ -132,6 +139,7 @@ export default function SaleForm({ products, customers = [], offlineMode = false
       setSaved(false);
       setErrorMessage("");
       submissionKey.current = "";
+      resolvedDue.current = "";
       setSuccessMessage("Sale recorded successfully");
       toast("Sale recorded successfully");
       router.refresh();

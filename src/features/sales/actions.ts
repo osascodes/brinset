@@ -21,10 +21,12 @@ export async function recordSaleAction(formData: FormData) {
     const discount = Number(formData.get("discount") || 0);
     const received = Number(formData.get("amount_received") || 0);
     const dueMode = String(formData.get("due_mode") || "none");
-    const customDue = String(formData.get("due_date") || "");
+    const submittedDue = String(formData.get("due_date") || "");
     if (!["paid", "partial", "unpaid"].includes(paymentMode)) return { error: "Choose a payment option" };
     if ((paymentMode === "unpaid" || paymentMode === "partial") && !customerId) return { error: "Pick a customer for a credit sale" };
-    if (discount < 0) return { error: "Discount cannot be negative" };
+    if (!Number.isFinite(discount) || discount < 0) return { error: "Discount must be a valid amount" };
+    if (!Number.isFinite(received) || received < 0) return { error: "Amount received must be a valid amount" };
+    if (items.some((item) => !Number.isFinite(item.quantity) || item.quantity < 1)) return { error: "Quantity must be a valid amount" };
 
     const submissionKey = String(formData.get("submission_key") || "").trim();
     if (!submissionKey) return { error: "Missing submission key. Try again." };
@@ -32,10 +34,8 @@ export async function recordSaleAction(formData: FormData) {
     const business = await getCurrentBusiness();
     if (!business) return { error: "Create your business first" };
 
-    const lagosToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-    const tomorrow = new Date(`${lagosToday}T12:00:00Z`);
-    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-    const dueDate = dueMode === "today" ? lagosToday : dueMode === "tomorrow" ? tomorrow.toISOString().slice(0, 10) : dueMode === "custom" && /^\d{4}-\d{2}-\d{2}$/.test(customDue) ? customDue : null;
+    const dueDate = dueMode === "none" ? null : /^\d{4}-\d{2}-\d{2}$/.test(submittedDue) ? submittedDue : null;
+    if (dueMode !== "none" && !dueDate) return { error: "Choose a valid due date" };
     const snapshot = {
       items,
       payment_mode: paymentMode,

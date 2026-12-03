@@ -69,8 +69,17 @@ create unique index if not exists debt_payments_one_initial_idx
   on public.debt_payments (debt_id)
   where kind = 'initial';
 
-drop function if exists public.record_cart_sale_once(uuid, jsonb, text);
-drop function if exists public.attach_sale_credit(uuid, uuid, numeric, text, numeric);
+-- Earlier drafts of this migration introduced shorter signatures.
+-- Do not drop them. If they exist, remove execute access so they cannot be used as an alternative path.
+do $$
+begin
+  if to_regprocedure('public.record_cart_sale_once(uuid, jsonb, text)') is not null then
+    execute 'revoke all on function public.record_cart_sale_once(uuid, jsonb, text) from public, anon, authenticated';
+  end if;
+  if to_regprocedure('public.attach_sale_credit(uuid, uuid, numeric, text, numeric)') is not null then
+    execute 'revoke all on function public.attach_sale_credit(uuid, uuid, numeric, text, numeric) from public, anon, authenticated';
+  end if;
+end $$;
 
 create or replace function public.cart_fingerprint(p_items jsonb)
 returns jsonb
@@ -125,6 +134,9 @@ begin
   end if;
   if not public.is_business_member(p_business_id) then
     raise exception 'Not allowed';
+  end if;
+  if public.cart_fingerprint(p_items) is distinct from public.cart_fingerprint(coalesce(p_snapshot->'items', '[]'::jsonb)) then
+    raise exception 'Submission details do not match the cart';
   end if;
 
   perform pg_advisory_xact_lock(hashtext(p_business_id::text || ':' || p_key));
@@ -192,8 +204,8 @@ declare
   v_sale public.sales%rowtype;
   v_subtotal numeric;
 begin
-  if p_discount < 0 then
-    raise exception 'Discount cannot be negative';
+  if p_discount is null or p_discount <> p_discount or p_discount < 0 then
+    raise exception 'Discount must be a valid amount';
   end if;
   select * into v_sale from public.sales where id = p_sale_id for update;
   if v_sale.id is null then
