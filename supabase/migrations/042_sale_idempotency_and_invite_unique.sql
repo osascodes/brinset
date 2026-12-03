@@ -122,6 +122,11 @@ declare
   v_stock integer;
   v_sale_id uuid;
   v_total numeric := 0;
+  v_snap_mode text;
+  v_snap_discount numeric;
+  v_snap_received numeric;
+  v_final_total numeric;
+  v_stored_total numeric;
 begin
   if p_key is null or length(trim(p_key)) < 8 then
     raise exception 'Missing submission key';
@@ -155,6 +160,14 @@ begin
        ) then
       raise exception 'This submission key already belongs to a different sale';
     end if;
+    -- For existing submissions, validate partial payment against the stored sale total, not current product prices.
+    if (p_snapshot->>'payment_mode') = 'partial' then
+      select total into v_stored_total from public.sales where id = v_existing;
+      v_snap_received := coalesce((p_snapshot->>'amount_received')::numeric, 0);
+      if v_snap_received <= 0 or (v_stored_total is not null and v_snap_received >= v_stored_total) then
+        raise exception 'Amount received must be more than 0 and less than the total';
+      end if;
+    end if;
     return v_existing;
   end if;
 
@@ -184,6 +197,20 @@ begin
     update public.products set stock = stock - v_quantity where id = v_product_id;
     v_total := v_total + (v_price * v_quantity);
   end loop;
+
+  -- Authoritative partial-payment validation using locked product prices and the submission snapshot.
+  v_snap_mode := coalesce(p_snapshot->>'payment_mode', '');
+  v_snap_discount := coalesce((p_snapshot->>'discount')::numeric, 0);
+  v_snap_received := coalesce((p_snapshot->>'amount_received')::numeric, 0);
+  if v_snap_discount < 0 or v_snap_discount > v_total then
+    raise exception 'Discount is not valid for this sale';
+  end if;
+  v_final_total := v_total - v_snap_discount;
+  if v_snap_mode = 'partial' then
+    if v_snap_received <= 0 or v_snap_received >= v_final_total then
+      raise exception 'Amount received must be more than 0 and less than the total';
+    end if;
+  end if;
 
   update public.sales set total = v_total where id = v_sale_id;
   return v_sale_id;
