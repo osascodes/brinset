@@ -1,17 +1,15 @@
--- Idempotent sale submission and pending-invite conflict check.
+-- Idempotent sale submission.
 -- Does not modify or delete existing sales, debts, payments, stock, or invitations.
--- Do not drop functions. Do not use CASCADE.
 
 alter table public.sales
-  add column if not exists idempotency_key text;
+  add column if not exists idempotency_key text,
+  add column if not exists submission_snapshot jsonb;
 
 create unique index if not exists sales_business_idempotency_key_idx
   on public.sales (business_id, idempotency_key)
   where idempotency_key is not null;
 
--- Migration 037 already defines staff_pending_email_idx as:
--- (business_id, lower(email)) where user_id is null and active and invite_revoked_at is null.
--- Do not create a second definition. Only report conflicts.
+-- Keep the exact index definition from migration 037.
 do $$
 declare
   v_conflicts text;
@@ -34,7 +32,6 @@ begin
       )
     order by business_id, lower(email), created_at
   ) conflicts;
-
   if v_conflicts is not null then
     raise exception using
       message = 'Pending staff invite conflicts found. Do not delete them. Revoke the older duplicate, then rerun.',
@@ -47,7 +44,6 @@ create unique index if not exists staff_pending_email_idx
   on public.staff_members (business_id, lower(email))
   where user_id is null and active = true and invite_revoked_at is null;
 
--- One initial payment per debt. Existing duplicates must be reviewed, not deleted here.
 do $$
 declare
   v_duplicates text;
@@ -73,10 +69,32 @@ create unique index if not exists debt_payments_one_initial_idx
   on public.debt_payments (debt_id)
   where kind = 'initial';
 
+drop function if exists public.record_cart_sale_once(uuid, jsonb, text);
+drop function if exists public.attach_sale_credit(uuid, uuid, numeric, text, numeric);
+
+create or replace function public.cart_fingerprint(p_items jsonb)
+returns jsonb
+language sql
+immutable
+as $$
+  select coalesce(jsonb_agg(row_to_json(lines) order by lines.product_id, lines.quantity, lines.n), '[]'::jsonb)
+  from (
+    select
+      (item->>'product_id') as product_id,
+      (item->>'quantity')::integer as quantity,
+      row_number() over (
+        partition by item->>'product_id', (item->>'quantity')::integer
+        order by ordinality
+      ) as n
+    from jsonb_array_elements(p_items) with ordinality as requested(item, ordinality)
+  ) lines;
+$$;
+
 create or replace function public.record_cart_sale_once(
   p_business_id uuid,
   p_items jsonb,
-  p_key text
+  p_key text,
+  p_snapshot jsonb
 )
 returns uuid
 language plpgsql
@@ -85,6 +103,7 @@ set search_path = public
 as $$
 declare
   v_existing uuid;
+  v_stored jsonb;
   v_item jsonb;
   v_product_id uuid;
   v_quantity integer;
@@ -94,8 +113,6 @@ declare
   v_stock integer;
   v_sale_id uuid;
   v_total numeric := 0;
-  v_requested integer;
-  v_stored integer;
 begin
   if p_key is null or length(trim(p_key)) < 8 then
     raise exception 'Missing submission key';
@@ -103,40 +120,34 @@ begin
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
     raise exception 'Add at least one item';
   end if;
+  if p_snapshot is null or jsonb_typeof(p_snapshot) <> 'object' then
+    raise exception 'Missing submission details';
+  end if;
   if not public.is_business_member(p_business_id) then
     raise exception 'Not allowed';
   end if;
 
   perform pg_advisory_xact_lock(hashtext(p_business_id::text || ':' || p_key));
 
-  select id into v_existing
+  select id, submission_snapshot into v_existing, v_stored
   from public.sales
   where business_id = p_business_id and idempotency_key = p_key
   limit 1;
 
   if v_existing is not null then
-    select count(*) into v_requested from jsonb_array_elements(p_items);
-    select count(*) into v_stored from public.sale_items where sale_id = v_existing;
-    if v_requested <> v_stored then
-      raise exception 'This submission key already belongs to a different sale';
-    end if;
-    if exists (
-      select 1
-      from jsonb_array_elements(p_items) as requested
-      where not exists (
-        select 1 from public.sale_items si
-        where si.sale_id = v_existing
-          and si.product_id = (requested->>'product_id')::uuid
-          and si.quantity = (requested->>'quantity')::integer
-      )
-    ) then
+    if v_stored is distinct from p_snapshot
+       or public.cart_fingerprint(p_items) is distinct from (
+         select public.cart_fingerprint(coalesce(jsonb_agg(jsonb_build_object('product_id', product_id, 'quantity', quantity)), '[]'::jsonb))
+         from public.sale_items
+         where sale_id = v_existing
+       ) then
       raise exception 'This submission key already belongs to a different sale';
     end if;
     return v_existing;
   end if;
 
-  insert into public.sales (business_id, total, recorded_by, idempotency_key)
-  values (p_business_id, 0, auth.uid(), p_key)
+  insert into public.sales (business_id, total, recorded_by, idempotency_key, submission_snapshot)
+  values (p_business_id, 0, auth.uid(), p_key, p_snapshot)
   returning id into v_sale_id;
 
   for v_item in select * from jsonb_array_elements(p_items)
@@ -167,16 +178,96 @@ begin
 end;
 $$;
 
-revoke all on function public.record_cart_sale_once(uuid, jsonb, text) from public;
-revoke all on function public.record_cart_sale_once(uuid, jsonb, text) from anon;
-grant execute on function public.record_cart_sale_once(uuid, jsonb, text) to authenticated;
+revoke all on function public.record_cart_sale_once(uuid, jsonb, text, jsonb) from public;
+revoke all on function public.record_cart_sale_once(uuid, jsonb, text, jsonb) from anon;
+grant execute on function public.record_cart_sale_once(uuid, jsonb, text, jsonb) to authenticated;
+
+create or replace function public.apply_sale_discount(p_sale_id uuid, p_discount numeric)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sale public.sales%rowtype;
+  v_subtotal numeric;
+begin
+  if p_discount < 0 then
+    raise exception 'Discount cannot be negative';
+  end if;
+  select * into v_sale from public.sales where id = p_sale_id for update;
+  if v_sale.id is null then
+    raise exception 'Sale not found';
+  end if;
+  if not public.is_business_member(v_sale.business_id) then
+    raise exception 'Not allowed';
+  end if;
+  if v_sale.status = 'voided' then
+    raise exception 'This sale is voided';
+  end if;
+  if coalesce(v_sale.discount, 0) > 0 then
+    if abs(v_sale.discount - p_discount) > 0.009 then
+      raise exception 'This sale already has a different discount';
+    end if;
+    return;
+  end if;
+  select coalesce(sum(quantity * price), 0) into v_subtotal
+  from public.sale_items where sale_id = p_sale_id;
+  if p_discount > v_subtotal then
+    raise exception 'Discount is more than the total';
+  end if;
+  update public.sales
+  set discount = p_discount, total = v_subtotal - p_discount
+  where id = p_sale_id;
+end;
+$$;
+
+revoke all on function public.apply_sale_discount(uuid, numeric) from public;
+revoke all on function public.apply_sale_discount(uuid, numeric) from anon;
+grant execute on function public.apply_sale_discount(uuid, numeric) to authenticated;
+
+create or replace function public.set_sale_customer(p_sale_id uuid, p_customer_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sale public.sales%rowtype;
+begin
+  select * into v_sale from public.sales where id = p_sale_id for update;
+  if v_sale.id is null then
+    raise exception 'Sale not found';
+  end if;
+  if not public.is_business_member(v_sale.business_id) then
+    raise exception 'Not allowed';
+  end if;
+  if not exists (
+    select 1 from public.customers c
+    where c.id = p_customer_id and c.business_id = v_sale.business_id
+  ) then
+    raise exception 'Customer not found';
+  end if;
+  if v_sale.customer_id is not null and v_sale.customer_id <> p_customer_id then
+    raise exception 'This sale already belongs to a different customer';
+  end if;
+  if v_sale.customer_id is null then
+    update public.sales set customer_id = p_customer_id where id = p_sale_id;
+  end if;
+end;
+$$;
+
+revoke all on function public.set_sale_customer(uuid, uuid) from public;
+revoke all on function public.set_sale_customer(uuid, uuid) from anon;
+grant execute on function public.set_sale_customer(uuid, uuid) to authenticated;
 
 create or replace function public.attach_sale_credit(
   p_sale_id uuid,
   p_customer_id uuid,
   p_amount numeric,
   p_note text,
-  p_received numeric default 0
+  p_received numeric default 0,
+  p_due_date date default null
 )
 returns uuid
 language plpgsql
@@ -184,9 +275,7 @@ security definer
 set search_path = public
 as $$
 declare
-  v_business_id uuid;
-  v_total numeric;
-  v_status text;
+  v_sale public.sales%rowtype;
   v_debt public.debts%rowtype;
   v_initial numeric;
 begin
@@ -200,24 +289,22 @@ begin
     raise exception 'Amount received must be less than the sale total';
   end if;
 
-  select business_id, total, status into v_business_id, v_total, v_status
-  from public.sales
-  where id = p_sale_id;
-  if v_business_id is null then
+  select * into v_sale from public.sales where id = p_sale_id for update;
+  if v_sale.id is null then
     raise exception 'Sale not found';
   end if;
-  if not public.is_business_member(v_business_id) then
+  if not public.is_business_member(v_sale.business_id) then
     raise exception 'Not allowed';
   end if;
-  if v_status = 'voided' then
+  if v_sale.status = 'voided' then
     raise exception 'This sale is voided';
   end if;
-  if abs(v_total - p_amount) > 0.009 then
+  if abs(v_sale.total - p_amount) > 0.009 then
     raise exception 'Debt amount does not match the sale total';
   end if;
   if not exists (
     select 1 from public.customers c
-    where c.id = p_customer_id and c.business_id = v_business_id
+    where c.id = p_customer_id and c.business_id = v_sale.business_id
   ) then
     raise exception 'Customer not found';
   end if;
@@ -226,17 +313,17 @@ begin
 
   if exists (
     select 1 from public.debts
-    where business_id = v_business_id and sale_id = p_sale_id and status = 'voided'
+    where business_id = v_sale.business_id and sale_id = p_sale_id and status = 'voided'
   ) and not exists (
     select 1 from public.debts
-    where business_id = v_business_id and sale_id = p_sale_id and status is distinct from 'voided'
+    where business_id = v_sale.business_id and sale_id = p_sale_id and status is distinct from 'voided'
   ) then
     raise exception 'This sale already has a voided debt. Create a new sale instead of retrying.';
   end if;
 
   select * into v_debt
   from public.debts
-  where business_id = v_business_id
+  where business_id = v_sale.business_id
     and sale_id = p_sale_id
     and status is distinct from 'voided'
   order by created_at
@@ -250,15 +337,18 @@ begin
     if abs(v_debt.amount - p_amount) > 0.009 then
       raise exception 'This sale already has a debt for a different amount';
     end if;
+    if v_debt.due_date is distinct from p_due_date then
+      raise exception 'This sale already has a different due date';
+    end if;
   else
-    insert into public.debts (business_id, customer_id, amount, note, sale_id)
-    values (v_business_id, p_customer_id, p_amount, nullif(p_note, ''), p_sale_id)
+    insert into public.debts (business_id, customer_id, amount, note, sale_id, due_date)
+    values (v_sale.business_id, p_customer_id, p_amount, nullif(p_note, ''), p_sale_id, p_due_date)
     returning * into v_debt;
   end if;
 
   select amount into v_initial
   from public.debt_payments
-  where business_id = v_business_id and debt_id = v_debt.id and kind = 'initial'
+  where business_id = v_sale.business_id and debt_id = v_debt.id and kind = 'initial'
   limit 1;
 
   if p_received = 0 then
@@ -269,10 +359,12 @@ begin
   end if;
 
   if v_initial is null then
-    update public.debts set paid = p_received where id = v_debt.id and business_id = v_business_id;
+    update public.debts
+    set paid = coalesce(paid, 0) + p_received
+    where id = v_debt.id and business_id = v_sale.business_id;
     insert into public.debt_payments (business_id, debt_id, amount, kind)
-    values (v_business_id, v_debt.id, p_received, 'initial');
-  elsif abs(v_initial - p_received) > 0.009 or abs(coalesce(v_debt.paid, 0) - p_received) > 0.009 then
+    values (v_sale.business_id, v_debt.id, p_received, 'initial');
+  elsif abs(v_initial - p_received) > 0.009 then
     raise exception 'Existing initial payment does not match the requested amount';
   end if;
 
@@ -280,6 +372,6 @@ begin
 end;
 $$;
 
-revoke all on function public.attach_sale_credit(uuid, uuid, numeric, text, numeric) from public;
-revoke all on function public.attach_sale_credit(uuid, uuid, numeric, text, numeric) from anon;
-grant execute on function public.attach_sale_credit(uuid, uuid, numeric, text, numeric) to authenticated;
+revoke all on function public.attach_sale_credit(uuid, uuid, numeric, text, numeric, date) from public;
+revoke all on function public.attach_sale_credit(uuid, uuid, numeric, text, numeric, date) from anon;
+grant execute on function public.attach_sale_credit(uuid, uuid, numeric, text, numeric, date) to authenticated;

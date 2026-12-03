@@ -32,11 +32,25 @@ export async function recordSaleAction(formData: FormData) {
     const business = await getCurrentBusiness();
     if (!business) return { error: "Create your business first" };
 
+    const lagosToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const tomorrow = new Date(`${lagosToday}T12:00:00Z`);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const dueDate = dueMode === "today" ? lagosToday : dueMode === "tomorrow" ? tomorrow.toISOString().slice(0, 10) : dueMode === "custom" && /^\d{4}-\d{2}-\d{2}$/.test(customDue) ? customDue : null;
+    const snapshot = {
+      items,
+      payment_mode: paymentMode,
+      customer_id: customerId || null,
+      discount,
+      amount_received: paymentMode === "partial" ? received : 0,
+      due_date: dueDate,
+    };
+
     const supabase = await createServerSupabase();
     const { data: saleId, error: saleCreateError } = await supabase.rpc("record_cart_sale_once", {
       p_business_id: business.id,
       p_items: items,
       p_key: submissionKey,
+      p_snapshot: snapshot,
     });
     if (saleCreateError || !saleId) return { error: saleCreateError?.message || "Could not record the sale" };
 
@@ -88,17 +102,9 @@ export async function recordSaleAction(formData: FormData) {
         p_amount: priced.total,
         p_note: paymentMode === "partial" ? "Shop sale, partly paid" : "Shop sale on credit",
         p_received: paymentMode === "partial" ? received : 0,
+        p_due_date: dueDate,
       });
       if (debtError || !debtId) return { error: debtError?.message || "Could not add the debt" };
-
-      const lagosToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-      const tomorrow = new Date(`${lagosToday}T12:00:00Z`);
-      tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-      const dueDate = dueMode === "today" ? lagosToday : dueMode === "tomorrow" ? tomorrow.toISOString().slice(0, 10) : dueMode === "custom" && /^\d{4}-\d{2}-\d{2}$/.test(customDue) ? customDue : null;
-      if (dueDate) {
-        const { error: dueError } = await supabase.from("debts").update({ due_date: dueDate }).eq("id", debtId).eq("business_id", business.id);
-        if (dueError) return { error: dueError.message };
-      }
     }
 
     revalidatePath("/sales");
