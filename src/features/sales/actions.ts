@@ -46,6 +46,22 @@ export async function recordSaleAction(formData: FormData) {
     };
 
     const supabase = await createServerSupabase();
+    const productIds = [...new Set(items.map((item) => item.product_id))];
+    const { data: pricedProducts, error: priceError } = await supabase
+      .from("products")
+      .select("id, price")
+      .eq("business_id", business.id)
+      .in("id", productIds);
+    if (priceError) return { error: priceError.message };
+    const prices = new Map((pricedProducts ?? []).map((product) => [product.id, Number(product.price)]));
+    if (productIds.some((id) => !prices.has(id))) return { error: "Product not found" };
+    const expectedSubtotal = items.reduce((sum, item) => sum + prices.get(item.product_id)! * item.quantity, 0);
+    if (discount > expectedSubtotal) return { error: "Discount cannot be more than the total" };
+    const expectedTotal = expectedSubtotal - discount;
+    if (paymentMode === "partial" && (received <= 0 || received >= expectedTotal)) {
+      return { error: "Amount received must be more than 0 and less than the total" };
+    }
+
     const { data: saleId, error: saleCreateError } = await supabase.rpc("record_cart_sale_once", {
       p_business_id: business.id,
       p_items: items,

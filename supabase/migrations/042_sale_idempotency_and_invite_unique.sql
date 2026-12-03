@@ -204,7 +204,10 @@ declare
   v_sale public.sales%rowtype;
   v_subtotal numeric;
 begin
-  if p_discount is null or p_discount <> p_discount or p_discount < 0 then
+  if p_discount is null
+     or p_discount = 'NaN'::numeric
+     or p_discount::text in ('NaN', 'Infinity', '-Infinity')
+     or p_discount < 0 then
     raise exception 'Discount must be a valid amount';
   end if;
   select * into v_sale from public.sales where id = p_sale_id for update;
@@ -294,11 +297,17 @@ declare
   v_debt public.debts%rowtype;
   v_initial numeric;
 begin
-  if p_amount is null or p_amount <= 0 then
-    raise exception 'Amount must be greater than 0';
+  if p_amount is null
+     or p_amount = 'NaN'::numeric
+     or p_amount::text in ('NaN', 'Infinity', '-Infinity')
+     or p_amount <= 0 then
+    raise exception 'Amount must be a valid amount';
   end if;
-  if p_received is null or p_received < 0 then
-    raise exception 'Amount received cannot be negative';
+  if p_received is null
+     or p_received = 'NaN'::numeric
+     or p_received::text in ('NaN', 'Infinity', '-Infinity')
+     or p_received < 0 then
+    raise exception 'Amount received must be a valid amount';
   end if;
   if p_received >= p_amount then
     raise exception 'Amount received must be less than the sale total';
