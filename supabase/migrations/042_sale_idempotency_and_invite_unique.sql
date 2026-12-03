@@ -254,6 +254,9 @@ begin
   if not public.is_business_member(v_sale.business_id) then
     raise exception 'Not allowed';
   end if;
+  if v_sale.status = 'voided' then
+    raise exception 'This sale is voided';
+  end if;
   if not exists (
     select 1 from public.customers c
     where c.id = p_customer_id and c.business_id = v_sale.business_id

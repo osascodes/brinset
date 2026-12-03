@@ -20,6 +20,7 @@ export default function SaleForm({ products, customers = [], offlineMode = false
   const submitting = useRef(false);
   const submissionKey = useRef("");
   const resolvedDue = useRef("");
+  const lockedFingerprint = useRef("");
   const [saved, setSaved] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [productId, setProductId] = useState("");
@@ -83,12 +84,28 @@ export default function SaleForm({ products, customers = [], offlineMode = false
     setSuccessMessage("");
     setPending(true);
     setSaved(false);
+    const fingerprint = JSON.stringify({
+      items: lines.map((line) => ({ product_id: line.productId, quantity: line.quantity })),
+      customer_id: String(new FormData(event.currentTarget).get("customer_id") || ""),
+      discount: discountAmount,
+      payment_mode: paymentMode,
+      amount_received: amountReceived,
+      due_mode: dueMode,
+      due_date: dueMode === "custom" ? dueDate : "",
+    });
+    if (submissionKey.current && lockedFingerprint.current !== fingerprint) {
+      submissionKey.current = "";
+      resolvedDue.current = "";
+      lockedFingerprint.current = "";
+      lockedFingerprint.current = "";
+    }
     if (!submissionKey.current) {
       submissionKey.current = crypto.randomUUID();
+      lockedFingerprint.current = fingerprint;
       const lagosToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
       const tomorrow = new Date(`${lagosToday}T12:00:00Z`);
       tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-      resolvedDue.current = dueMode === "today" ? lagosToday : dueMode === "tomorrow" ? tomorrow.toISOString().slice(0, 10) : dueDate;
+      resolvedDue.current = dueMode === "none" ? "" : dueMode === "today" ? lagosToday : dueMode === "tomorrow" ? tomorrow.toISOString().slice(0, 10) : dueDate;
     }
     const formData = new FormData(event.currentTarget);
     formData.set("submission_key", submissionKey.current);
@@ -125,6 +142,11 @@ export default function SaleForm({ products, customers = [], offlineMode = false
         setDiscountValue(0);
         setPaymentMode("paid");
         setAmountReceived(0);
+        setDueMode("none");
+        setDueDate("");
+        submissionKey.current = "";
+        resolvedDue.current = "";
+        lockedFingerprint.current = "";
         setErrorMessage("Saved on this phone. It will send when the network returns.");
         return;
       }
@@ -140,11 +162,13 @@ export default function SaleForm({ products, customers = [], offlineMode = false
       setErrorMessage("");
       submissionKey.current = "";
       resolvedDue.current = "";
+      lockedFingerprint.current = "";
       setSuccessMessage("Sale recorded successfully");
       toast("Sale recorded successfully");
       router.refresh();
     } catch (error: unknown) {
-      setErrorMessage(error instanceof Error ? error.message : "Could not record sale.");
+      const message = error instanceof Error ? error.message : "Could not record sale.";
+      setErrorMessage(`${message} If you did not change the sale, tap Record Sale again. If you change it, check Sales first in case the first attempt was recorded.`);
     } finally {
       submitting.current = false;
       setPending(false);

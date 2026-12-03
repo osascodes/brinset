@@ -26,7 +26,7 @@ export async function recordSaleAction(formData: FormData) {
     if ((paymentMode === "unpaid" || paymentMode === "partial") && !customerId) return { error: "Pick a customer for a credit sale" };
     if (!Number.isFinite(discount) || discount < 0) return { error: "Discount must be a valid amount" };
     if (!Number.isFinite(received) || received < 0) return { error: "Amount received must be a valid amount" };
-    if (items.some((item) => !Number.isFinite(item.quantity) || item.quantity < 1)) return { error: "Quantity must be a valid amount" };
+    if (items.some((item) => !Number.isInteger(item.quantity) || item.quantity < 1)) return { error: "Quantity must be a whole number" };
 
     const submissionKey = String(formData.get("submission_key") || "").trim();
     if (!submissionKey) return { error: "Missing submission key. Try again." };
