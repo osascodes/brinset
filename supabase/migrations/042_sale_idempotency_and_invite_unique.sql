@@ -229,17 +229,38 @@ begin
     v_total := v_total + (v_price * v_quantity);
   end loop;
 
-  -- Authoritative partial-payment validation using locked product prices and the submission snapshot.
+  -- Authoritative validation of payment mode, snapshot fields and partial payment.
   v_snap_mode := coalesce(p_snapshot->>'payment_mode', '');
+  if v_snap_mode not in ('paid', 'unpaid', 'partial') then
+    raise exception 'Invalid payment mode';
+  end if;
   v_snap_discount := coalesce((p_snapshot->>'discount')::numeric, 0);
   v_snap_received := coalesce((p_snapshot->>'amount_received')::numeric, 0);
-  if v_snap_discount < 0 or v_snap_discount > v_total then
+  if v_snap_discount is null
+     or v_snap_discount = 'NaN'::numeric
+     or v_snap_discount::text in ('NaN', 'Infinity', '-Infinity')
+     or v_snap_discount < 0
+     or v_snap_discount > v_total then
     raise exception 'Discount is not valid for this sale';
+  end if;
+  if v_snap_received is null
+     or v_snap_received = 'NaN'::numeric
+     or v_snap_received::text in ('NaN', 'Infinity', '-Infinity')
+     or v_snap_received < 0 then
+    raise exception 'Amount received is not valid';
   end if;
   v_final_total := v_total - v_snap_discount;
   if v_snap_mode = 'partial' then
     if v_snap_received <= 0 or v_snap_received >= v_final_total then
       raise exception 'Amount received must be more than 0 and less than the total';
+    end if;
+  elsif v_snap_mode = 'paid' then
+    if v_snap_received <> 0 then
+      raise exception 'Paid sales must not record an amount received in the snapshot';
+    end if;
+  elsif v_snap_mode = 'unpaid' then
+    if v_snap_received <> 0 then
+      raise exception 'Unpaid sales must not record an amount received';
     end if;
   end if;
 
@@ -284,6 +305,15 @@ begin
     end if;
     return;
   end if;
+  -- Do not apply or change a discount after a debt or payment has been attached.
+  if exists (
+    select 1 from public.debts
+    where business_id = v_sale.business_id
+      and sale_id = p_sale_id
+      and status is distinct from 'voided'
+  ) then
+    raise exception 'Cannot change the discount after credit has been attached to this sale';
+  end if;
   select coalesce(sum(quantity * price), 0) into v_subtotal
   from public.sale_items where sale_id = p_sale_id;
   if p_discount > v_subtotal then
@@ -326,6 +356,16 @@ begin
   end if;
   if v_sale.customer_id is not null and v_sale.customer_id <> p_customer_id then
     raise exception 'This sale already belongs to a different customer';
+  end if;
+  -- Do not allow a customer change that conflicts with an existing debt.
+  if exists (
+    select 1 from public.debts
+    where business_id = v_sale.business_id
+      and sale_id = p_sale_id
+      and status is distinct from 'voided'
+      and customer_id <> p_customer_id
+  ) then
+    raise exception 'This sale already has a debt for a different customer';
   end if;
   if v_sale.customer_id is null then
     update public.sales set customer_id = p_customer_id where id = p_sale_id;
@@ -383,6 +423,9 @@ begin
   end if;
   if abs(v_sale.total - p_amount) > 0.009 then
     raise exception 'Debt amount does not match the sale total';
+  end if;
+  if v_sale.customer_id is not null and v_sale.customer_id <> p_customer_id then
+    raise exception 'Sale already belongs to a different customer';
   end if;
   if not exists (
     select 1 from public.customers c
