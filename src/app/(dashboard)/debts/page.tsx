@@ -37,6 +37,9 @@ export default async function DebtsPage() {
 
   const customers = await getCustomers();
   const debts = await getDebts();
+  const outstanding = debts
+    .filter((debt) => debt.status !== "voided")
+    .reduce((sum, debt) => sum + Math.max(0, Number(debt.amount) - Number(debt.paid)), 0);
   const saved = debts.map((debt) => {
     const balance = Math.max(0, Number(debt.amount) - Number(debt.paid));
     const customer = Array.isArray(debt.customers) ? debt.customers[0] : debt.customers;
@@ -68,6 +71,7 @@ export default async function DebtsPage() {
       <div className="mx-auto grid w-full min-w-0 max-w-5xl gap-6 lg:grid-cols-[320px_1fr]">
         <div className="min-w-0 space-y-4">
           <h1 className="text-2xl font-semibold text-zinc-950">Debts</h1>
+            <p className="mt-1 text-sm text-zinc-500">Outstanding: ₦{outstanding.toLocaleString()}</p>
           <p className="text-sm text-zinc-400">Pick a customer, or add one here, then record what they owe.</p>
           <DebtForm customers={customers} />
         </div>

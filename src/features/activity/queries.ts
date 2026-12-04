@@ -68,9 +68,25 @@ export async function getActivity() {
   for (const member of staffRows) {
     if (member.user_id) actors.set(member.user_id, member.name);
   }
+  const { data: shop } = await supabase.from("businesses").select("owner_id").eq("id", business.id).maybeSingle();
+  if (shop?.owner_id && !actors.has(shop.owner_id)) {
+    if (user && shop.owner_id === user.id) {
+      actors.set(shop.owner_id, String(user.user_metadata?.full_name || user.email || "Owner"));
+    } else {
+      const admin = (await import("@/lib/supabase/admin")).createAdminSupabase();
+      if (admin) {
+        const { data: ownerAuth } = await admin.auth.admin.getUserById(shop.owner_id);
+        actors.set(shop.owner_id, String(ownerAuth?.user?.user_metadata?.full_name || ownerAuth?.user?.email || "Owner"));
+      }
+    }
+  }
 
   const items: ActivityItem[] = [];
-  const actorName = (id?: string | null) => (id ? actors.get(id) || "Recorded by unknown user" : "Recorded by unknown user");
+  const actorName = (id?: string | null) => {
+    if (!id) return "Recorder unavailable";
+    if (id === user?.id) return "Recorded by you";
+    return actors.get(id) || "Recorder unavailable";
+  };
   for (const sale of sales ?? []) {
     const itemsText = (sale.sale_items ?? []).map((item: { quantity: number; name: string }) => `${item.quantity} × ${item.name}`).join(", ");
     const customer = nameOf(sale.customers as { name?: string } | { name?: string }[] | null);
@@ -106,7 +122,7 @@ export async function getActivity() {
       customer: null,
       amount: Number(expense.amount),
       createdAt: expense.created_at,
-      actor: "Recorded by unknown user",
+      actor: "Recorder unavailable",
     });
   }
   const orderGroups = new Map<string, { id: string; customer: string; items: string[]; createdAt: string; status: string }>();
@@ -140,7 +156,7 @@ export async function getActivity() {
       customer: nameOf(debt.customers as { name?: string } | { name?: string }[] | null),
       amount: Number(debt.amount),
       createdAt: debt.created_at,
-      actor: saleActor ? actorName(saleActor) : "Recorded by unknown user",
+      actor: saleActor ? actorName(saleActor) : "Recorder unavailable",
     });
   }
   for (const payment of payments) {
@@ -155,7 +171,7 @@ export async function getActivity() {
       customer: nameOf(debt?.customers),
       amount: Number(payment.amount),
       createdAt: payment.created_at,
-      actor: paymentActor ? actorName(paymentActor) : "Recorded by unknown user",
+      actor: paymentActor ? actorName(paymentActor) : "Recorder unavailable",
     });
   }
   for (const product of products ?? []) {

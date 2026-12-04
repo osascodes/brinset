@@ -73,51 +73,12 @@ export default function StaffForm() {
           </select>
         </div>
         <Button type="submit" className="h-11 w-full bg-[#635BFF] text-white hover:bg-[#635BFF]/90" disabled={pending}>
-          {pending ? "Inviting..." : "Invite staff"}
+          {pending ? "Sending invitation…" : "Invite staff"}
         </Button>
       </form>
 
       {invite ? (
-        <div className="rounded-2xl border border-[#635BFF]/30 bg-[#635BFF]/5 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="font-semibold">{invite.name}</p>
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">Pending</span>
-          </div>
-          <p className="mt-1 text-sm text-zinc-500">{invite.email} · {invite.role}</p>
-          <p className="mt-3 text-xs uppercase tracking-wide text-zinc-400">Invitation code</p>
-          <p className="mt-1 font-mono text-lg font-semibold tracking-widest">{invite.invite_code}</p>
-          <p className="mt-1 text-xs text-zinc-500">Expires {expiry(invite.invite_expires_at)}</p>
-          <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              className="h-9 rounded-lg border border-zinc-200 bg-white px-3 text-sm"
-              onClick={async () => {
-                await navigator.clipboard.writeText(invite.invite_code);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              }}
-            >
-              {copied ? "Copied" : "Copy code"}
-            </button>
-            {!invite.emailSent ? (
-              <button
-                type="button"
-                className="h-9 rounded-lg bg-[#635BFF] px-3 text-sm text-white"
-                onClick={async () => {
-                  const formData = new FormData();
-                  formData.set("id", invite.id);
-                  const resent = await resendStaffInviteAction(formData);
-                  setInvite(resent);
-                }}
-              >
-                Retry email
-              </button>
-            ) : null}
-          </div>
-          <p className={`mt-2 text-xs ${invite.emailSent ? "text-emerald-600" : "text-amber-700"}`}>
-            {invite.emailSent ? "Invitation email sent." : invite.emailError || "Email was not sent. You can still share the code."}
-          </p>
-        </div>
+        <p className="text-sm text-emerald-600">Invitation sent. It appears under Pending invitations.</p>
       ) : null}
     </div>
   );

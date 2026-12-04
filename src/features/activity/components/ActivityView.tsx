@@ -162,9 +162,9 @@ export default function ActivityView({ items }: { items: ActivityItem[]; today?:
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold">{item.title}</p>
                       <p className="mt-0.5 text-sm text-zinc-500 dark:text-[#A3A3A3]">
-                        {item.customer ? `Customer: ${item.customer}` : ""}
-                        {item.customer && item.actor ? " · " : ""}
-                        {item.actor || ""}
+                        {item.customer ? <span>Customer: {item.customer}</span> : null}
+                        {item.customer && item.actor ? <span className="mx-1">·</span> : null}
+                        {item.actor ? <span>{item.actor}</span> : null}
                       </p>
                       {item.detail ? <p className="mt-0.5 text-sm text-zinc-500 dark:text-[#A3A3A3]">{item.detail}</p> : null}
                       {item.amount !== null ? (
