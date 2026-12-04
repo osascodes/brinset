@@ -203,7 +203,20 @@ begin
       from public.sales where id = v_existing;
 
       v_snap_discount := coalesce((p_snapshot->>'discount')::numeric, 0);
-      v_snap_received := coalesce((p_snapshot->>'amount_received')::numeric, 0);
+      if jsonb_typeof(p_snapshot->'amount_received') is distinct from 'number' then
+        raise exception 'Snapshot amount received must be a JSON number';
+      end if;
+      begin
+        v_snap_received := (p_snapshot->>'amount_received')::numeric;
+      exception when others then
+        raise exception 'Snapshot amount received is not a valid number';
+      end;
+      if v_snap_received is null
+         or v_snap_received = 'NaN'::numeric
+         or v_snap_received::text in ('NaN', 'Infinity', '-Infinity')
+         or v_snap_received < 0 then
+        raise exception 'Snapshot amount received is not valid';
+      end if;
 
       -- Snapshot discount must be finite, non-negative.
       if v_snap_discount is null
@@ -270,7 +283,14 @@ begin
     raise exception 'Invalid payment mode';
   end if;
   v_snap_discount := coalesce((p_snapshot->>'discount')::numeric, 0);
-  v_snap_received := coalesce((p_snapshot->>'amount_received')::numeric, 0);
+  if jsonb_typeof(p_snapshot->'amount_received') is distinct from 'number' then
+    raise exception 'Snapshot amount received must be a JSON number';
+  end if;
+  begin
+    v_snap_received := (p_snapshot->>'amount_received')::numeric;
+  exception when others then
+    raise exception 'Snapshot amount received is not a valid number';
+  end;
   if v_snap_discount is null
      or v_snap_discount = 'NaN'::numeric
      or v_snap_discount::text in ('NaN', 'Infinity', '-Infinity')
