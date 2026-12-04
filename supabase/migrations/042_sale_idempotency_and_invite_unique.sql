@@ -127,6 +127,9 @@ declare
   v_snap_received numeric;
   v_final_total numeric;
   v_stored_total numeric;
+  v_sale_discount numeric;
+  v_original_subtotal numeric;
+  v_final numeric;
 begin
   if p_key is null or length(trim(p_key)) < 8 then
     raise exception 'Missing submission key';
@@ -160,11 +163,39 @@ begin
        ) then
       raise exception 'This submission key already belongs to a different sale';
     end if;
-    -- For existing submissions, validate partial payment against the stored sale total, not current product prices.
+    -- For existing submissions, validate partial payment against the correct final total.
+    -- New sales are created with total = undiscounted subtotal; discount is applied later.
     if (p_snapshot->>'payment_mode') = 'partial' then
-      select total into v_stored_total from public.sales where id = v_existing;
+      select total, coalesce(discount, 0) into v_stored_total, v_sale_discount
+      from public.sales where id = v_existing;
+
+      v_snap_discount := coalesce((p_snapshot->>'discount')::numeric, 0);
       v_snap_received := coalesce((p_snapshot->>'amount_received')::numeric, 0);
-      if v_snap_received <= 0 or (v_stored_total is not null and v_snap_received >= v_stored_total) then
+
+      -- Snapshot discount must be finite, non-negative.
+      if v_snap_discount is null
+         or v_snap_discount = 'NaN'::numeric
+         or v_snap_discount::text in ('NaN', 'Infinity', '-Infinity')
+         or v_snap_discount < 0 then
+        raise exception 'Discount must be a valid amount';
+      end if;
+
+      -- Determine original subtotal and final total.
+      if v_sale_discount > 0 then
+        -- Discount already applied; stored total is the final total.
+        v_original_subtotal := v_stored_total + v_sale_discount;
+        v_final := v_stored_total;
+      else
+        -- Discount not yet applied; stored total is still the subtotal.
+        v_original_subtotal := v_stored_total;
+        v_final := v_stored_total - v_snap_discount;
+      end if;
+
+      if v_snap_discount > v_original_subtotal then
+        raise exception 'Discount is more than the total';
+      end if;
+
+      if v_snap_received <= 0 or v_snap_received >= v_final then
         raise exception 'Amount received must be more than 0 and less than the total';
       end if;
     end if;
