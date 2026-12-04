@@ -429,6 +429,8 @@ declare
   v_sale public.sales%rowtype;
   v_debt public.debts%rowtype;
   v_initial numeric;
+  v_snap_mode text;
+  v_snap_received numeric;
 begin
   if p_amount is null
      or p_amount = 'NaN'::numeric
@@ -458,6 +460,41 @@ begin
   end if;
   if abs(v_sale.total - p_amount) > 0.009 then
     raise exception 'Debt amount does not match the sale total';
+  end if;
+
+  -- Enforce the original payment snapshot before creating or reusing any debt or initial payment.
+  if v_sale.submission_snapshot is null or jsonb_typeof(v_sale.submission_snapshot) <> 'object' then
+    raise exception 'Missing or invalid submission snapshot';
+  end if;
+  v_snap_mode := coalesce(v_sale.submission_snapshot->>'payment_mode', '');
+  if v_snap_mode not in ('unpaid', 'partial') then
+    raise exception 'Credit can only be attached to unpaid or partial sales';
+  end if;
+  if jsonb_typeof(v_sale.submission_snapshot->'amount_received') is distinct from 'number' then
+    raise exception 'Snapshot amount received must be a JSON number';
+  end if;
+  begin
+    v_snap_received := (v_sale.submission_snapshot->>'amount_received')::numeric;
+  exception when others then
+    raise exception 'Snapshot amount received is not a valid number';
+  end;
+  if v_snap_received is null
+     or v_snap_received = 'NaN'::numeric
+     or v_snap_received::text in ('NaN', 'Infinity', '-Infinity')
+     or v_snap_received < 0 then
+    raise exception 'Snapshot amount received is not valid';
+  end if;
+  if abs(p_received - v_snap_received) > 0.009 then
+    raise exception 'Amount received does not match the original submission';
+  end if;
+  if v_snap_mode = 'unpaid' then
+    if p_received <> 0 then
+      raise exception 'Unpaid sales must have zero received';
+    end if;
+  elsif v_snap_mode = 'partial' then
+    if p_received <= 0 or p_received >= v_sale.total then
+      raise exception 'Partial amount received must be greater than 0 and less than the total';
+    end if;
   end if;
   if not exists (
     select 1 from public.customers c
