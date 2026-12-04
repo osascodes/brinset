@@ -97,10 +97,10 @@ begin
   end if;
   for v_item in select * from jsonb_array_elements(p_items)
   loop
-    v_qty_text := v_item->>'quantity';
-    if v_qty_text is null or v_qty_text = '' then
-      raise exception 'Quantity is missing';
+    if jsonb_typeof(v_item->'quantity') is distinct from 'number' then
+      raise exception 'Quantity must be a JSON number';
     end if;
+    v_qty_text := v_item->>'quantity';
     begin
       v_qty := v_qty_text::numeric;
     exception when others then
