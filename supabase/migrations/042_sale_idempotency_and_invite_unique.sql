@@ -83,20 +83,53 @@ end $$;
 
 create or replace function public.cart_fingerprint(p_items jsonb)
 returns jsonb
-language sql
+language plpgsql
 immutable
 as $$
-  select coalesce(jsonb_agg(row_to_json(lines) order by lines.product_id, lines.quantity, lines.n), '[]'::jsonb)
-  from (
-    select
-      (item->>'product_id') as product_id,
-      (item->>'quantity')::integer as quantity,
-      row_number() over (
-        partition by item->>'product_id', (item->>'quantity')::integer
-        order by ordinality
-      ) as n
-    from jsonb_array_elements(p_items) with ordinality as requested(item, ordinality)
-  ) lines;
+declare
+  v_item jsonb;
+  v_qty_text text;
+  v_qty numeric;
+  v_int integer;
+begin
+  if p_items is null or jsonb_typeof(p_items) <> 'array' then
+    raise exception 'Cart items must be an array';
+  end if;
+  for v_item in select * from jsonb_array_elements(p_items)
+  loop
+    v_qty_text := v_item->>'quantity';
+    if v_qty_text is null or v_qty_text = '' then
+      raise exception 'Quantity is missing';
+    end if;
+    begin
+      v_qty := v_qty_text::numeric;
+    exception when others then
+      raise exception 'Quantity is not a valid number';
+    end;
+    if v_qty is null
+       or v_qty = 'NaN'::numeric
+       or v_qty::text in ('NaN', 'Infinity', '-Infinity')
+       or v_qty <= 0
+       or v_qty <> trunc(v_qty)
+       or v_qty > 2147483647 then
+      raise exception 'Quantity must be a whole number greater than 0';
+    end if;
+  end loop;
+
+  return coalesce((
+    select jsonb_agg(row_to_json(lines) order by lines.product_id, lines.quantity, lines.n)
+    from (
+      select
+        (item->>'product_id') as product_id,
+        (item->>'quantity')::integer as quantity,
+        row_number() over (
+          partition by item->>'product_id', (item->>'quantity')::integer
+          order by ordinality
+        ) as n
+      from jsonb_array_elements(p_items) with ordinality as requested(item, ordinality)
+    ) lines
+  ), '[]'::jsonb);
+end;
 $$;
 
 create or replace function public.record_cart_sale_once(
@@ -202,6 +235,10 @@ begin
     return v_existing;
   end if;
 
+  -- Validate quantities in both carts before any integer cast or sale creation.
+  perform public.cart_fingerprint(p_items);
+  perform public.cart_fingerprint(coalesce(p_snapshot->'items', '[]'::jsonb));
+
   insert into public.sales (business_id, total, recorded_by, idempotency_key, submission_snapshot)
   values (p_business_id, 0, auth.uid(), p_key, p_snapshot)
   returning id into v_sale_id;
@@ -209,10 +246,8 @@ begin
   for v_item in select * from jsonb_array_elements(p_items)
   loop
     v_product_id := (v_item->>'product_id')::uuid;
+    -- Quantity already validated by cart_fingerprint; safe to cast.
     v_quantity := (v_item->>'quantity')::integer;
-    if v_quantity is null or v_quantity < 1 then
-      raise exception 'Quantity must be at least 1';
-    end if;
     select name, price, stock, cost_price into v_name, v_price, v_stock, v_cost
     from public.products
     where id = v_product_id and business_id = p_business_id
@@ -424,14 +459,18 @@ begin
   if abs(v_sale.total - p_amount) > 0.009 then
     raise exception 'Debt amount does not match the sale total';
   end if;
-  if v_sale.customer_id is not null and v_sale.customer_id <> p_customer_id then
-    raise exception 'Sale already belongs to a different customer';
-  end if;
   if not exists (
     select 1 from public.customers c
     where c.id = p_customer_id and c.business_id = v_sale.business_id
   ) then
     raise exception 'Customer not found';
+  end if;
+  if v_sale.customer_id is not null and v_sale.customer_id <> p_customer_id then
+    raise exception 'Sale already belongs to a different customer';
+  end if;
+  if v_sale.customer_id is null then
+    update public.sales set customer_id = p_customer_id where id = p_sale_id;
+    v_sale.customer_id := p_customer_id;
   end if;
 
   perform pg_advisory_xact_lock(hashtext(p_sale_id::text || ':credit'));
