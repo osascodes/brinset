@@ -1,3 +1,4 @@
+import LiveRefresh from "@/components/LiveRefresh";
 import { redirect } from "next/navigation";
 import { getCurrentBusiness } from "@/features/business/queries";
 import { getActivity } from "@/features/activity/queries";
@@ -9,10 +10,10 @@ export default async function ActivityPage() {
   const { items } = await getActivity();
 
   return (
-    <main className="px-4 py-6 pb-24 md:px-8">
+    <><LiveRefresh /><main className="px-4 py-6 pb-24 md:px-8">
       <div className="mx-auto max-w-3xl">
         <ActivityView items={items} />
       </div>
-    </main>
+    </main></>
   );
 }

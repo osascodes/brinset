@@ -126,6 +126,7 @@ export async function recordSaleAction(formData: FormData) {
     revalidatePath("/sales");
     revalidatePath("/inventory");
     revalidatePath("/dashboard");
+    revalidatePath("/activity");
     revalidatePath("/debts");
     revalidatePath("/customers");
     return { error: "" };

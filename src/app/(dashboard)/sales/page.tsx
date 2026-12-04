@@ -3,6 +3,7 @@ import { getCurrentBusiness } from "@/features/business/queries";
 import { getProducts } from "@/features/inventory/queries";
 import { getRecentSales } from "@/features/sales/queries";
 import { getCustomers } from "@/features/debts/queries";
+import LiveRefresh from "@/components/LiveRefresh";
 import SaleForm from "@/features/sales/components/SaleForm";
 import SaleList from "@/features/sales/components/SaleList";
 import SavedList from "@/components/SavedList";
@@ -29,7 +30,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     }
     if (offline) {
       return (
-        <main className="px-4 py-6 md:px-8">
+        <><LiveRefresh /><main className="px-4 py-6 md:px-8">
           <div className="mx-auto max-w-xl">
             <h1 className="text-2xl font-semibold text-zinc-950">Sales</h1>
             <p className="mt-1 text-sm text-zinc-500">Record and manage your sales</p>
@@ -39,7 +40,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               <SavedList storageKey="bizflow-sales" title="Last sales" subtitle="Saved sales." offline />
             </div>
           </div>
-        </main>
+        </main></>
       );
     }
     redirect("/onboarding");
@@ -58,6 +59,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
+      <LiveRefresh />
       <SavedList storageKey="bizflow-sales" title="Sales" subtitle="Saved for offline." items={saved} />
       <main className="px-4 py-6 md:px-8">
         <div className="mx-auto max-w-xl space-y-8">

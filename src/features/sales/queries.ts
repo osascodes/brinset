@@ -16,7 +16,6 @@ export async function getRecentSales() {
       .eq("business_id", business.id)
       .order("created_at", { ascending: false })
       .limit(30);
-    if (business.role !== "owner" && user) query = query.eq("recorded_by", user.id);
     const { data, error } = await query;
     if (error) return [];
 
@@ -58,7 +57,6 @@ export async function getTodaySalesTotal(day: Date | string = new Date()) {
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   let query = supabase.from("sales").select("total, status").eq("business_id", business.id).gte("created_at", start.toISOString()).lt("created_at", end.toISOString());
-  if (business.role !== "owner" && user) query = query.eq("recorded_by", user.id);
   const { data } = await query;
 
   return (data ?? []).filter((sale) => sale.status !== "voided").reduce((sum, sale) => sum + Number(sale.total), 0);
@@ -71,7 +69,6 @@ export async function getTodaySales(day: Date | string = new Date()) {
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   let query = supabase.from("sales").select("id, total, created_at, status, sale_items(name, quantity)").eq("business_id", business.id).gte("created_at", start.toISOString()).lt("created_at", end.toISOString()).neq("status", "voided").order("created_at", { ascending: false }).limit(8);
-  if (business.role !== "owner" && user) query = query.eq("recorded_by", user.id);
   const { data } = await query;
   return (data ?? []).map((sale) => ({
     id: sale.id,

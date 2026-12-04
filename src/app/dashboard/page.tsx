@@ -6,6 +6,7 @@ import { getDebtsDue, getDebtsOwed, getRecentDebts, getRecentDebtPayments } from
 import { getTodayExpenses, getTodayCosts } from "@/features/expenses/queries";
 import { getOrdersToDo } from "@/features/orders/queries";
 import { redirect } from "next/navigation";
+import LiveRefresh from "@/components/LiveRefresh";
 import SavedHome from "@/features/dashboard/components/SavedHome";
 import JoinSuccessModal from "@/features/dashboard/components/JoinSuccessModal";
 import { getAlertCount } from "@/features/notifications/queries";
@@ -114,6 +115,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
+    <LiveRefresh />
     {params.joined && business.role !== "owner" && params.joined === business.name ? <JoinSuccessModal shop={business.name} role={params.role || business.role || "Sales"} /> : null}
     <SavedHome
       unreadAlerts={unreadAlerts}

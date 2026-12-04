@@ -43,7 +43,6 @@ export async function getActivity() {
     .eq("business_id", business.id)
     .order("created_at", { ascending: false })
     .limit(80);
-  if (!isOwner && user) salesQuery = salesQuery.eq("recorded_by", user.id);
 
   const [{ data: sales }, { data: expenses }, { data: orders }, { data: debts }, paymentsResult, { data: products }, { data: customers }, { data: staff }] = await Promise.all([
     salesQuery,

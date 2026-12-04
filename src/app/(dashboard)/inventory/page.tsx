@@ -1,3 +1,4 @@
+import LiveRefresh from "@/components/LiveRefresh";
 import { getAuthState } from "@/lib/auth/utils";
 import { getCurrentBusiness } from "@/features/business/queries";
 import { getProducts } from "@/features/inventory/queries";
@@ -27,13 +28,16 @@ export default async function InventoryPage({
     }
     if (offline) {
       return (
-        <main className="min-w-0 overflow-x-hidden px-4 py-8 md:px-8">
-          <div className="mx-auto max-w-3xl">
-            <h1 className="text-2xl font-semibold text-zinc-950">Stock</h1>
-            <p className="mt-2 text-sm text-zinc-500">Offline. Stock changes stay on this phone until the network returns.</p>
-            <OfflineStock />
-          </div>
-        </main>
+        <>
+          <LiveRefresh />
+          <main className="min-w-0 overflow-x-hidden px-4 py-8 md:px-8">
+            <div className="mx-auto max-w-3xl">
+              <h1 className="text-2xl font-semibold text-zinc-950">Stock</h1>
+              <p className="mt-2 text-sm text-zinc-500">Offline. Stock changes stay on this phone until the network returns.</p>
+              <OfflineStock />
+            </div>
+          </main>
+        </>
       );
     }
     redirect("/onboarding");
@@ -57,6 +61,7 @@ export default async function InventoryPage({
         stock: Number(product.stock),
         description: product.description || null,
       }))} />
+      <LiveRefresh />
       <main className="min-w-0 overflow-x-hidden px-4 py-8 md:px-8">
         <div className="mx-auto grid w-full min-w-0 max-w-5xl gap-6 lg:grid-cols-[320px_1fr]">
           <div>
