@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Bell, Box, Calendar, ChevronRight, ClipboardList, HandCoins, Lock, LogOut, Receipt, ShoppingBag, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
+import { ArrowRight, Bell, Box, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Receipt, Scale, ShoppingBag, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
 import { logoutAction } from "@/features/auth/actions";
 
 type Need = { id: string; title: string; detail: string; status: string; createdAt?: string; number?: string };
@@ -39,7 +39,7 @@ function getTone(label: string): { wrap: string; icon: string; Icon: typeof Rece
   if (label.startsWith("Net profit")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: TrendingUp };
   if (label.startsWith("Low stock")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: Box };
   if (label.startsWith("Orders")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: ShoppingBag };
-  if (label.startsWith("Debts")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: HandCoins };
+  if (label.startsWith("Debts") || label.startsWith("Outstanding")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: Scale };
   // Sales today / Sales <date> and fallback
   return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: ShoppingCart };
 }
