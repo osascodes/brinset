@@ -26,10 +26,10 @@ export default function DevPreview({ shop }: { shop: string }) {
         </div>
         {preview ? <p className="mt-2">Previewing: {preview === "dismissed" ? "dismissed (hidden)" : preview + " of 2"}</p> : null}
       </div>
-      {preview && preview !== "dismissed" && preview !== "2" ? (
-        <MerchantGuide preview hasProducts={preview === "1"} hasStorefront={false} hasStaff={false} />
+      {preview && preview !== "dismissed" ? (
+        <MerchantGuide preview hasProducts={preview !== "0"} hasStorefront={preview === "2"} hasStaff={false} />
       ) : null}
-      {preview === "2" || preview === "dismissed" ? <p className="mt-2 text-xs text-zinc-500">Checklist hidden in this preview state.</p> : null}
+      {preview === "dismissed" ? <p className="mt-2 text-xs text-zinc-500">Checklist hidden in this preview state.</p> : null}
       {welcome > 0 ? <MerchantWelcomeModal key={welcome} shop={shop} preview /> : null}
     </>
   );

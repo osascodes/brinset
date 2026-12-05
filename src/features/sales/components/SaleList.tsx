@@ -3,7 +3,7 @@
 import { formatLagosDateTime } from "@/lib/dates";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import {  } from "lucide-react";
 import { voidSaleAction } from "@/features/sales/actions";
 
 type SaleItem = { name: string; quantity: number; price: number };
@@ -118,7 +118,7 @@ export default function SaleList({ sales, todayOnly = false, canVoid = false }: 
                     <p className="text-lg font-semibold text-zinc-950">₦{sale.total.toLocaleString()}</p>
                   </div>
                   <Link href={`/sales/${sale.id}`} className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF]">
-                    View receipt <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.25} />
+                    View receipt →
                   </Link>
                 </div>
               </div>

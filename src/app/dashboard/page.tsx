@@ -120,8 +120,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     const supabase = await (await import("@/lib/supabase/server")).createServerSupabase();
     const { count } = await supabase.from("staff_members").select("id", { count: "exact", head: true }).eq("business_id", business.id);
     const storefrontParts = [business.logo_url, business.hero_url, business.store_headline, business.store_description].filter(Boolean).length;
-    const { data: flags } = await supabase.from("businesses").select("guide_dismissed_at, welcome_seen_at").eq("id", business.id).maybeSingle();
-    guide = flags?.guide_dismissed_at ? null : {
+    const { data: flags } = await supabase.from("businesses").select("guide_dismissed_at, guide_completed_at, welcome_seen_at").eq("id", business.id).maybeSingle();
+    const done = products.length > 0 && storefrontParts >= 2;
+    const dismissedEarly = Boolean(flags?.guide_dismissed_at);
+    const acknowledged = Boolean(flags?.guide_completed_at);
+    guide = acknowledged || (dismissedEarly && !done) ? null : {
       hasProducts: products.length > 0,
       hasStorefront: storefrontParts >= 2,
       hasStaff: (count || 0) > 0,

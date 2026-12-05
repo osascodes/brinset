@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, PackagePlus, Store, Users } from "lucide-react";
-import { dismissGuideAction, markWelcomeSeenAction } from "@/features/dashboard/actions";
+import { acknowledgeGuideAction, dismissGuideAction, markWelcomeSeenAction } from "@/features/dashboard/actions";
 
 export function MerchantWelcomeModal({ shop, preview = false }: { shop: string; preview?: boolean }) {
   const router = useRouter();
@@ -51,7 +51,8 @@ export function MerchantGuide({
   const router = useRouter();
   const [hidden, setHidden] = useState(false);
   const requiredDone = [hasProducts, hasStorefront].filter(Boolean).length;
-  if (!preview && (hidden || requiredDone === 2)) return null;
+  const complete = requiredDone === 2;
+  if (!preview && hidden) return null;
 
   const tasks = [
     { done: hasProducts, icon: PackagePlus, label: "Add your first products", text: "Add products and their prices to your inventory.", href: "/inventory", optional: false },
@@ -63,6 +64,32 @@ export function MerchantGuide({
     window.dispatchEvent(new Event("brinset-pause-refresh"));
     router.push(href);
   };
+
+  if (complete) {
+    return (
+      <section className="mt-4 rounded-xl border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
+        <div className="flex items-start gap-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600">
+            <Check className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold">You’re all set!</h2>
+            <p className="mt-1 text-sm text-zinc-600 dark:text-[#A3A3A3]">Your business setup is complete. You’re ready to manage your business with Brinset.</p>
+            <button
+              type="button"
+              onClick={async () => {
+                setHidden(true);
+                if (!preview) await acknowledgeGuideAction();
+              }}
+              className="mt-3 h-9 rounded-lg bg-[#635BFF] px-4 text-sm font-semibold text-white"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="mt-4 rounded-xl border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">

@@ -17,6 +17,7 @@ export const APP_PREFIXES = [
   "/settings",
   "/account",
   "/close",
+  "/features",
 ];
 
 export function isAppPath(pathname: string) {

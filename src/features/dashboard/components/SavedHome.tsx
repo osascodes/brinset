@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Bell, Box, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Receipt, Scale, ShoppingBag, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
+import { Bell, Box, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Receipt, Scale, ShoppingBag, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
 import { logoutAction } from "@/features/auth/actions";
 import { MerchantGuide } from "@/features/dashboard/components/MerchantWelcome";
 import DevPreview from "@/features/dashboard/components/DevPreview";
@@ -346,7 +346,7 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-zinc-900">Recent activity</h2>
             <Link href="/activity" prefetch className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF] hover:underline">
-              View all <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.25} />
+              View all →
             </Link>
           </div>
           <div className="mt-4 space-y-3.5">

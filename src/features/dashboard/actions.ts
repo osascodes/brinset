@@ -19,3 +19,11 @@ export async function markWelcomeSeenAction() {
   await supabase.from("businesses").update({ welcome_seen_at: new Date().toISOString() }).eq("id", business.id);
   revalidatePath("/dashboard");
 }
+
+export async function acknowledgeGuideAction() {
+  const business = await getCurrentBusiness();
+  if (!business || business.role !== "owner") return;
+  const supabase = await createServerSupabase();
+  await supabase.from("businesses").update({ guide_completed_at: new Date().toISOString() }).eq("id", business.id);
+  revalidatePath("/dashboard");
+}

@@ -17,7 +17,6 @@ import {
   Store,
   BookOpen,
   CheckCircle2,
-  ArrowRight,
   Star,
 } from "lucide-react";
 
@@ -562,7 +561,7 @@ export default function Home() {
                 href="#features"
                 className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#635BFF] hover:underline"
               >
-                Learn more about Brinset <ArrowRight size={14} strokeWidth={2.5} />
+                Learn more about Brinset →
               </a>
             </div>
 
@@ -745,7 +744,7 @@ export default function Home() {
                 href="#"
                 className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#635BFF]"
               >
-                See full guide <ArrowRight size={13} strokeWidth={2.5} />
+                See full guide →
               </a>
             </div>
 
@@ -754,7 +753,7 @@ export default function Home() {
                 <div key={num} className="relative rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
                   {i < steps.length - 1 && (
                     <div className="absolute -right-5 top-8 z-10 hidden sm:block">
-                      <ArrowRight size={16} className="text-zinc-300" strokeWidth={1.5} />
+                      →
                     </div>
                   )}
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#635BFF] text-sm font-bold text-white">
@@ -949,7 +948,7 @@ export default function Home() {
               href="/register"
               className="inline-flex h-12 shrink-0 items-center gap-2 rounded-lg bg-white px-7 text-sm font-bold text-[#635BFF] shadow-lg transition hover:opacity-90 whitespace-nowrap"
             >
-              Get started for free <ArrowRight size={15} strokeWidth={2.5} />
+              Get started for free →
             </Link>
           </div>
         </div>
