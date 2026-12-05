@@ -221,8 +221,8 @@ export default function StoreClient({
     );
   };
 
-  const headline = business.store_headline || "Style that speaks.";
-  const description = business.store_description || "Discover pieces made for your everyday.";
+  const headline = business.store_headline || business.name || "Our shop";
+  const description = business.store_description || "Browse our products and order online.";
   const categoryCards = categories
     .filter((item) => item !== "All")
     .map((item) => ({

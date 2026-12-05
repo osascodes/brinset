@@ -102,10 +102,10 @@ export default function BusinessEditor({ business }: { business: Business }) {
             <Input name="hero" type="file" accept="image/*" />
           </Field>
           <Field label="Hero headline">
-            <Input name="store_headline" defaultValue={business.store_headline || ""} placeholder="Shop Solo Gadgets" />
+            <Input name="store_headline" defaultValue={business.store_headline || ""} placeholder="Your shop headline" />
           </Field>
           <Field label="Hero description">
-            <Input name="store_description" defaultValue={business.store_description || ""} placeholder="Gadgets and accessories, ready to order." />
+            <Input name="store_description" defaultValue={business.store_description || ""} placeholder="A short description of your shop." />
           </Field>
           <Field label="Instagram">
             <Input name="instagram" defaultValue={business.instagram || ""} placeholder="https://instagram.com/yourshop" />
