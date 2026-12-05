@@ -10,7 +10,7 @@ export default async function StartPage() {
     ? await supabase.from("staff_members").select("id").eq("user_id", user.id).eq("active", false).limit(1)
     : { data: [] };
   return (
-    <main className="flex min-h-screen items-center justify-center bg-white px-4 py-8 text-zinc-950">
+    <main className="flex min-h-screen items-center justify-center bg-white px-4 py-8 text-zinc-950 dark:bg-[#000000] dark:text-white">
       <div className="w-full max-w-md">
         <Link href="/" className="mb-5 flex justify-center">
           <img src="/brinset-logo.png" alt="Brinset" className="h-11 w-auto object-contain" />
@@ -19,7 +19,7 @@ export default async function StartPage() {
         <h1 className="text-center text-2xl font-semibold">How are you joining?</h1>
         <p className="mt-2 text-center text-sm leading-6 text-zinc-500">You're signed in! Choose how you want to use Brinset.</p>
         <div className="mt-6 space-y-3">
-          <Link href="/onboarding" className="flex items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 hover:border-[#635BFF] hover:bg-[#635BFF]/5">
+          <Link href="/onboarding" className="flex items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 hover:border-[#635BFF] hover:bg-[#635BFF]/5 dark:border-[#222222] dark:bg-[#0D0D0D]">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#635BFF]/10 text-[#635BFF]">
               <Store className="h-5 w-5" />
             </span>
@@ -28,7 +28,7 @@ export default async function StartPage() {
               <span className="mt-0.5 block text-sm text-zinc-500">Set up a new shop, track inventory, and manage sales.</span>
             </span>
           </Link>
-          <Link href="/join" className="flex items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 hover:border-[#635BFF] hover:bg-[#635BFF]/5">
+          <Link href="/join" className="flex items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 hover:border-[#635BFF] hover:bg-[#635BFF]/5 dark:border-[#222222] dark:bg-[#0D0D0D]">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#635BFF]/10 text-[#635BFF]">
               <UserRound className="h-5 w-5" />
             </span>

@@ -19,21 +19,36 @@ function JoinForm() {
   const [pending, setPending] = useState(false);
   const [code, setCode] = useState(params.get("code")?.toUpperCase() || "");
   const [invite, setInvite] = useState<Invite | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [inviteError, setInviteError] = useState("");
 
   useEffect(() => {
     if (code.length < 6) {
       setInvite(null);
+      setInviteError("");
+      setChecking(false);
       return;
     }
+    setChecking(true);
+    setInviteError("");
     const timer = setTimeout(async () => {
       try {
         const response = await fetch(`/api/staff-preview?code=${encodeURIComponent(code)}`);
         const result = await response.json();
-        setInvite(result.invite || null);
+        if (result.invite) {
+          setInvite(result.invite);
+          setInviteError("");
+        } else {
+          setInvite(null);
+          setInviteError(result.limited ? "Too many attempts. Try again shortly." : "This invite is invalid, expired, or already used.");
+        }
       } catch {
         setInvite(null);
+        setInviteError("Could not check this invite. Try again.");
+      } finally {
+        setChecking(false);
       }
-    }, 250);
+    }, 300);
     return () => clearTimeout(timer);
   }, [code]);
 
@@ -68,7 +83,16 @@ function JoinForm() {
             autoCapitalize="characters"
             required
           />
-          {invite ? <p className="text-xs font-medium text-emerald-600">✓ Joining: {invite.shop}</p> : null}
+          {checking ? <p className="text-xs text-zinc-500">Checking invite…</p> : null}
+          {inviteError ? <p className="text-xs font-medium text-red-600">{inviteError}</p> : null}
+          {invite ? (
+            <div className="flex items-center gap-3 rounded-xl border border-[#635BFF]/30 bg-[#635BFF]/10 px-3 py-2">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#635BFF] text-sm font-semibold text-white">
+                {invite.shop.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="text-sm font-medium text-zinc-950 dark:text-white">Joining {invite.shop} as {invite.role}</span>
+            </div>
+          ) : null}
         </div>
         {invite ? (
           <>

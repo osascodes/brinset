@@ -74,6 +74,15 @@ export async function createBusinessAction(formData: FormData) {
   }
   if (error) throw new Error(error.message);
 
+  const logo = formData.get("logo");
+  if (logo instanceof File && logo.size > 0) {
+    const { data: created } = await supabase.from("businesses").select("id").eq("owner_id", user.id).maybeSingle();
+    if (created?.id) {
+      const logoUrl = await upload(supabase, created.id, logo, "logo");
+      await supabase.from("businesses").update({ logo_url: logoUrl }).eq("id", created.id);
+    }
+  }
+
   revalidatePath("/", "layout");
   redirect("/dashboard");
 }

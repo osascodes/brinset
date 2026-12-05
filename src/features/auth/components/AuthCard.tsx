@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import AuthHeader from "@/components/common/AuthHeader";
+import AuthShell from "@/features/auth/components/AuthShell";
 
 export default function AuthCard({
   children,
@@ -16,7 +17,8 @@ export default function AuthCard({
   backLabel?: string;
 }) {
   return (
-    <div className="min-h-screen bg-white px-4 py-4">
+    <AuthShell>
+    <div className="w-full max-w-md px-1 py-2">
       <Link href={backHref} className="inline-flex text-sm font-medium text-zinc-500 hover:text-zinc-950">
         {backLabel}
       </Link>
@@ -31,5 +33,6 @@ export default function AuthCard({
         </Card>
       </div>
     </div>
+    </AuthShell>
   );
 }
