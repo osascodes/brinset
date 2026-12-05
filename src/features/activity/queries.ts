@@ -82,9 +82,10 @@ export async function getActivity() {
 
   const items: ActivityItem[] = [];
   const actorName = (id?: string | null) => {
-    if (!id) return "Recorder unavailable";
-    if (id === user?.id) return "Recorded by you";
-    return actors.get(id) || "Recorder unavailable";
+    if (!id) return "Recorded by: Recorder unavailable";
+    if (id === user?.id) return "Recorded by: You";
+    const name = actors.get(id);
+    return name ? `Recorded by: ${name}` : "Recorded by: Recorder unavailable";
   };
   for (const sale of sales ?? []) {
     const itemsText = (sale.sale_items ?? []).map((item: { quantity: number; name: string }) => `${item.quantity} × ${item.name}`).join(", ");

@@ -25,9 +25,9 @@ const ranges = [
 ] as const;
 
 function iconFor(type: ActivityType) {
-  if (type === "sale") return { Icon: ShoppingCart, wrap: "bg-[#635BFF]/15 text-[#635BFF]" };
+  if (type === "sale") return { Icon: ShoppingCart, wrap: "bg-emerald-500/15 text-emerald-600" };
   if (type === "void") return { Icon: XCircle, wrap: "bg-rose-500/15 text-rose-500" };
-  if (type === "payment") return { Icon: Wallet, wrap: "bg-amber-500/15 text-amber-500" };
+  if (type === "payment") return { Icon: Wallet, wrap: "bg-[#635BFF]/15 text-[#635BFF]" };
   if (type === "debt") return { Icon: Banknote, wrap: "bg-amber-500/15 text-amber-500" };
   if (type === "expense") return { Icon: Receipt, wrap: "bg-rose-500/15 text-rose-500" };
   if (type === "product") return { Icon: Box, wrap: "bg-emerald-500/15 text-emerald-500" };
@@ -66,6 +66,8 @@ export default function ActivityView({ items }: { items: ActivityItem[]; today?:
   const [type, setType] = useState<(typeof filters)[number]["id"]>("all");
   const [range, setRange] = useState<(typeof ranges)[number]["id"]>("all");
   const [open, setOpen] = useState(false);
+  const [visible, setVisible] = useState(20);
+  const resetVisible = () => setVisible(20);
 
   const categoryItems = useMemo(() => items.filter((item) => matchesType(item, type)), [items, type]);
 
@@ -78,7 +80,7 @@ export default function ActivityView({ items }: { items: ActivityItem[]; today?:
     };
   }, [categoryItems]);
 
-  const filtered = useMemo(() => {
+  const filteredAll = useMemo(() => {
     const todayKey = lagosDateKey(new Date());
     const monthKey = todayKey.slice(0, 7);
     const weekStart = lagosDayRange(weekStartKey(todayKey)).start;
@@ -90,6 +92,8 @@ export default function ActivityView({ items }: { items: ActivityItem[]; today?:
       return true;
     });
   }, [categoryItems, range]);
+  const filtered = filteredAll.slice(0, visible);
+  const hasMore = filteredAll.length > visible;
 
   const groups = filtered.reduce<{ label: string; items: ActivityItem[] }[]>((list, item) => {
     const label = groupLabel(item.createdAt);
@@ -120,7 +124,7 @@ export default function ActivityView({ items }: { items: ActivityItem[]; today?:
             <button
               key={item.id}
               type="button"
-              onClick={() => { setType(item.id); setOpen(false); }}
+              onClick={() => { setType(item.id); setOpen(false); setVisible(20); }}
               className={`rounded-full px-3 py-1 text-xs font-semibold ${type === item.id ? "bg-[#635BFF]/10 text-[#635BFF] dark:bg-[#635BFF]/20" : "bg-zinc-100 text-zinc-600 dark:bg-[#141414] dark:text-[#A3A3A3]"}`}
             >
               {item.label}
@@ -140,7 +144,7 @@ export default function ActivityView({ items }: { items: ActivityItem[]; today?:
       </div>
       <div className="mt-5 flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Recent history</h2>
-        <select value={range} onChange={(event) => setRange(event.target.value as typeof range)} className="bg-transparent text-right text-sm text-zinc-500 outline-none dark:text-[#A3A3A3]">
+        <select value={range} onChange={(event) => { setRange(event.target.value as typeof range); setVisible(20); }} className="bg-transparent text-right text-sm text-zinc-500 outline-none dark:text-[#A3A3A3]">
           {ranges.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
       </div>
@@ -161,12 +165,10 @@ export default function ActivityView({ items }: { items: ActivityItem[]; today?:
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold">{item.title}</p>
-                      <p className="mt-0.5 text-sm text-zinc-500 dark:text-[#A3A3A3]">
-                        {item.customer ? <span>Customer: {item.customer}</span> : null}
-                        {item.customer && item.actor ? <span className="mx-1">·</span> : null}
-                        {item.actor ? <span>{item.actor}</span> : null}
-                      </p>
-                      {item.detail ? <p className="mt-0.5 text-sm text-zinc-500 dark:text-[#A3A3A3]">{item.detail}</p> : null}
+                      {item.customer ? <p className="mt-0.5 text-sm text-zinc-500 dark:text-[#A3A3A3]">Customer: {item.customer}</p> : null}
+                      {item.actor ? <p className="mt-0.5 text-sm text-zinc-500 dark:text-[#A3A3A3]">{item.actor}</p> : null}
+                      {item.detail && (item.type === "sale" || item.type === "void") ? <p className="mt-0.5 text-sm text-zinc-500 dark:text-[#A3A3A3]">Items: {item.detail}</p> : null}
+                      {item.detail && item.type !== "sale" && item.type !== "void" ? <p className="mt-0.5 text-sm text-zinc-500 dark:text-[#A3A3A3]">{item.detail}</p> : null}
                       {item.amount !== null ? (
                         <p className={`mt-1 text-sm font-semibold ${incoming ? "text-emerald-500" : "text-zinc-500 dark:text-[#A3A3A3]"}`}>₦{item.amount.toLocaleString()}</p>
                       ) : null}
@@ -179,6 +181,15 @@ export default function ActivityView({ items }: { items: ActivityItem[]; today?:
           </section>
         ))}
       </div>
+      {hasMore ? (
+        <button
+          type="button"
+          onClick={() => setVisible((value) => value + 20)}
+          className="mt-4 w-full rounded-lg border border-zinc-200 py-2 text-sm font-semibold text-[#635BFF] dark:border-[#222222]"
+        >
+          Load more activities
+        </button>
+      ) : null}
     </div>
   );
 }
