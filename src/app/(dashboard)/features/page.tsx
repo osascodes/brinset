@@ -18,15 +18,15 @@ export default async function FeatureGuidePage() {
   if (!business) redirect("/login");
 
   return (
-    <main className="px-4 py-6 pb-24 md:px-8">
+    <main className="min-h-screen bg-zinc-50 px-4 py-6 pb-24 text-zinc-950 dark:bg-[#000000] dark:text-white md:px-8">
       <div className="mx-auto max-w-3xl">
-        <h1 className="text-2xl font-semibold">Feature guide</h1>
+        <h1 className="text-2xl font-semibold text-zinc-950 dark:text-white">Feature guide</h1>
         <p className="mt-1 text-sm text-zinc-500 dark:text-[#A3A3A3]">Explore the tools available in your Brinset workspace.</p>
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3">
           {features.map((item) => (
             <div key={item.title} className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
               <item.icon className="h-5 w-5 text-[#635BFF]" />
-              <p className="mt-2 text-sm font-semibold">{item.title}</p>
+              <p className="mt-2 text-sm font-semibold text-zinc-950 dark:text-white">{item.title}</p>
               <p className="mt-1 text-xs text-zinc-500 dark:text-[#737373]">{item.text}</p>
             </div>
           ))}

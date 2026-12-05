@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, PackagePlus, Store, Users } from "lucide-react";
 import { dismissGuideAction, markWelcomeSeenAction } from "@/features/dashboard/actions";
 
-export function MerchantWelcomeModal({ shop }: { shop: string }) {
+export function MerchantWelcomeModal({ shop, preview = false }: { shop: string; preview?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(true);
   if (!open) return null;
@@ -25,7 +25,7 @@ export function MerchantWelcomeModal({ shop }: { shop: string }) {
           className="mt-5 h-11 w-full rounded-lg bg-[#635BFF] text-sm font-semibold text-white"
           onClick={async () => {
             setOpen(false);
-            await markWelcomeSeenAction();
+            if (!preview) await markWelcomeSeenAction();
             router.replace("/dashboard");
           }}
         >
@@ -40,16 +40,18 @@ export function MerchantGuide({
   hasProducts,
   hasStorefront,
   hasStaff,
+  preview = false,
 }: {
   businessId?: string;
   hasProducts: boolean;
   hasStorefront: boolean;
   hasStaff: boolean;
+  preview?: boolean;
 }) {
   const router = useRouter();
   const [hidden, setHidden] = useState(false);
   const requiredDone = [hasProducts, hasStorefront].filter(Boolean).length;
-  if (hidden || requiredDone === 2) return null;
+  if (!preview && (hidden || requiredDone === 2)) return null;
 
   const tasks = [
     { done: hasProducts, icon: PackagePlus, label: "Add your first products", text: "Add products and their prices to your inventory.", href: "/inventory", optional: false },
@@ -73,7 +75,7 @@ export function MerchantGuide({
           type="button"
           onClick={async () => {
             setHidden(true);
-            await dismissGuideAction();
+            if (!preview) await dismissGuideAction();
           }}
           className="text-xs text-zinc-400"
         >

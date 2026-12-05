@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Bell, Box, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Receipt, Scale, ShoppingBag, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
 import { logoutAction } from "@/features/auth/actions";
 import { MerchantGuide } from "@/features/dashboard/components/MerchantWelcome";
+import DevPreview from "@/features/dashboard/components/DevPreview";
 
 type Need = { id: string; title: string; detail: string; status: string; createdAt?: string; number?: string };
 type Low = { id: string; name: string; stock: number };
@@ -301,6 +302,7 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
         </div>
 
         {guide ? <MerchantGuide hasProducts={guide.hasProducts} hasStorefront={guide.hasStorefront} hasStaff={guide.hasStaff} /> : null}
+        {process.env.NODE_ENV === "development" ? <DevPreview shop={saved.name} /> : null}
 
         {/* Business overview header with date selector pill — preserved */}
         <div className="mt-7 flex items-center justify-between">
