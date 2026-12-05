@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Bell, Box, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Receipt, Scale, ShoppingBag, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
 import { logoutAction } from "@/features/auth/actions";
+import { MerchantGuide } from "@/features/dashboard/components/MerchantWelcome";
 
 type Need = { id: string; title: string; detail: string; status: string; createdAt?: string; number?: string };
 type Low = { id: string; name: string; stock: number };
@@ -69,7 +70,7 @@ function getTimeAgo(dateStr?: string) {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
-export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0 }: { snapshot?: Snapshot | null; offline?: boolean; unreadAlerts?: number }) {
+export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0, guide }: { snapshot?: Snapshot | null; offline?: boolean; unreadAlerts?: number; guide?: { hasProducts: boolean; hasStorefront: boolean; hasStaff: boolean } | null }) {
   const [saved, setSaved] = useState<Snapshot | null>(snapshot || null);
   const [menu, setMenu] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -298,6 +299,8 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0 
             <Store className="h-4 w-4 text-[#635BFF]" /> Open store
           </Link>
         </div>
+
+        {guide ? <MerchantGuide hasProducts={guide.hasProducts} hasStorefront={guide.hasStorefront} hasStaff={guide.hasStaff} /> : null}
 
         {/* Business overview header with date selector pill — preserved */}
         <div className="mt-7 flex items-center justify-between">

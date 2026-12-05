@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import LiveRefresh from "@/components/LiveRefresh";
 import SavedHome from "@/features/dashboard/components/SavedHome";
 import JoinSuccessModal from "@/features/dashboard/components/JoinSuccessModal";
-import { MerchantWelcomeModal, MerchantGuide } from "@/features/dashboard/components/MerchantWelcome";
+import { MerchantWelcomeModal } from "@/features/dashboard/components/MerchantWelcome";
 import { getAlertCount } from "@/features/notifications/queries";
 import { lagosDateKey, resolveDayKey } from "@/lib/dates";
 import { netProfit } from "@/features/finance/math";
@@ -114,30 +114,29 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   const unreadAlerts = isOwner ? await getAlertCount() : 0;
   let guide = null;
+  let welcomeSeen = false;
   if (isOwner) {
     const products = await getProducts().catch(() => []);
     const supabase = await (await import("@/lib/supabase/server")).createServerSupabase();
     const { count } = await supabase.from("staff_members").select("id", { count: "exact", head: true }).eq("business_id", business.id);
     const storefrontParts = [business.logo_url, business.hero_url, business.store_headline, business.store_description].filter(Boolean).length;
-    guide = {
+    const { data: flags } = await supabase.from("businesses").select("guide_dismissed_at, welcome_seen_at").eq("id", business.id).maybeSingle();
+    guide = flags?.guide_dismissed_at ? null : {
       hasProducts: products.length > 0,
       hasStorefront: storefrontParts >= 2,
       hasStaff: (count || 0) > 0,
     };
+    welcomeSeen = Boolean(flags?.welcome_seen_at);
   }
 
   return (
     <>
     <LiveRefresh />
     {params.joined && business.role !== "owner" && params.joined === business.name ? <JoinSuccessModal shop={business.name} role={params.role || business.role || "Sales"} /> : null}
-    {params.welcome === "1" && business.role === "owner" ? <MerchantWelcomeModal shop={business.name} /> : null}
-    {guide ? (
-      <div className="px-4 pt-4 md:px-8">
-        <MerchantGuide businessId={business.id} {...guide} />
-      </div>
-    ) : null}
+    {params.welcome === "1" && business.role === "owner" && !welcomeSeen ? <MerchantWelcomeModal shop={business.name} /> : null}
     <SavedHome
       unreadAlerts={unreadAlerts}
+      guide={guide}
       snapshot={{
         category: business.category,
         name: business.name,

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import AppearancePreference from "@/features/settings/components/AppearancePreference";
 import {
   Activity,
+  BookOpen,
   CalendarDays,
   BarChart3,
   Bell,
@@ -35,6 +36,7 @@ const moreOwner = [
   { href: "/expenses", label: "Expenses", icon: Wallet },
   { href: "/debts", label: "Debts", icon: ShoppingBag },
   { href: "/activity", label: "Activity", icon: Activity },
+  { href: "/features", label: "Feature guide", icon: BookOpen },
   { href: "/close", label: "Close of day", icon: CalendarDays },
   { href: "/staff", label: "Staff", icon: Users },
   { href: "/settings", label: "Settings", icon: Settings },
