@@ -75,7 +75,7 @@ export async function createBusinessAction(formData: FormData) {
   if (error) throw new Error(error.message);
 
   revalidatePath("/", "layout");
-  redirect("/dashboard");
+  redirect("/dashboard?welcome=1");
 }
 
 export async function updateBusinessAction(formData: FormData) {

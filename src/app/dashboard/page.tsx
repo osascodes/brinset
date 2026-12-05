@@ -1,6 +1,6 @@
 import { getCurrentUser } from "@/lib/auth/utils";
 import { getCurrentBusiness } from "@/features/business/queries";
-import { getLowStockCount, getLowStock } from "@/features/inventory/queries";
+import { getLowStockCount, getLowStock, getProducts } from "@/features/inventory/queries";
 import { getTodaySalesTotal, getTodaySales, getTodayProfit } from "@/features/sales/queries";
 import { getDebtsDue, getDebtsOwed, getRecentDebts, getRecentDebtPayments } from "@/features/debts/queries";
 import { getTodayExpenses, getTodayCosts } from "@/features/expenses/queries";
@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import LiveRefresh from "@/components/LiveRefresh";
 import SavedHome from "@/features/dashboard/components/SavedHome";
 import JoinSuccessModal from "@/features/dashboard/components/JoinSuccessModal";
+import { MerchantWelcomeModal, MerchantGuide } from "@/features/dashboard/components/MerchantWelcome";
 import { getAlertCount } from "@/features/notifications/queries";
 import { lagosDateKey, resolveDayKey } from "@/lib/dates";
 import { netProfit } from "@/features/finance/math";
@@ -18,7 +19,7 @@ function money(value: number) {
   return `₦${amount.toLocaleString()}`;
 }
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ date?: string; joined?: string; role?: string }> }) {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ date?: string; joined?: string; role?: string; welcome?: string }> }) {
   const params = await searchParams;
   const dateValue = resolveDayKey(params.date);
   const isToday = dateValue === lagosDateKey(new Date());
@@ -112,11 +113,29 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       ];
 
   const unreadAlerts = isOwner ? await getAlertCount() : 0;
+  let guide = null;
+  if (isOwner) {
+    const products = await getProducts().catch(() => []);
+    const supabase = await (await import("@/lib/supabase/server")).createServerSupabase();
+    const { count } = await supabase.from("staff_members").select("id", { count: "exact", head: true }).eq("business_id", business.id);
+    guide = {
+      hasProducts: products.length > 0,
+      hasStorefront: Boolean(business.logo_url || business.hero_url || business.store_headline),
+      hasDetails: Boolean(business.phone && business.address),
+      hasStaff: (count || 0) > 0,
+    };
+  }
 
   return (
     <>
     <LiveRefresh />
     {params.joined && business.role !== "owner" && params.joined === business.name ? <JoinSuccessModal shop={business.name} role={params.role || business.role || "Sales"} /> : null}
+    {params.welcome === "1" && business.role === "owner" ? <MerchantWelcomeModal shop={business.name} /> : null}
+    {guide ? (
+      <div className="px-4 pt-4 md:px-8">
+        <MerchantGuide businessId={business.id} {...guide} />
+      </div>
+    ) : null}
     <SavedHome
       unreadAlerts={unreadAlerts}
       snapshot={{
