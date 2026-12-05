@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Banknote, Box, ChevronDown, Receipt, ShoppingBag, ShoppingCart, UserPlus, Users, Wallet, XCircle } from "lucide-react";
+import { Box, ChevronDown, HandCoins, Receipt, ShoppingBag, ShoppingCart, UserPlus, Users, Wallet, XCircle } from "lucide-react";
 import type { ActivityItem, ActivityType } from "@/features/activity/queries";
 import { formatLagosTime, lagosDateKey, lagosDayRange, weekStartKey } from "@/lib/dates";
 
@@ -28,7 +28,7 @@ function iconFor(type: ActivityType) {
   if (type === "sale") return { Icon: ShoppingCart, wrap: "bg-emerald-500/15 text-emerald-600" };
   if (type === "void") return { Icon: XCircle, wrap: "bg-rose-500/15 text-rose-500" };
   if (type === "payment") return { Icon: Wallet, wrap: "bg-[#635BFF]/15 text-[#635BFF]" };
-  if (type === "debt") return { Icon: Banknote, wrap: "bg-amber-500/15 text-amber-500" };
+  if (type === "debt") return { Icon: HandCoins, wrap: "bg-amber-500/15 text-amber-500" };
   if (type === "expense") return { Icon: Receipt, wrap: "bg-rose-500/15 text-rose-500" };
   if (type === "product") return { Icon: Box, wrap: "bg-emerald-500/15 text-emerald-500" };
   if (type === "order") return { Icon: ShoppingBag, wrap: "bg-[#635BFF]/15 text-[#635BFF]" };

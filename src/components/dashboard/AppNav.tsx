@@ -13,7 +13,7 @@ import {
   ChevronRight,
   Home,
   MoreHorizontal,
-  Receipt,
+  ReceiptText,
   Settings,
   ShoppingBag,
   Store,
@@ -24,7 +24,7 @@ import {
 
 const primary = [
   { href: "/dashboard", label: "Home", icon: Home },
-  { href: "/sales", label: "Sales", icon: Receipt },
+  { href: "/sales", label: "Sales", icon: ReceiptText },
   { href: "/inventory", label: "Products", icon: Box },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
 ];
@@ -47,7 +47,7 @@ const moreStaff = [
 ];
 const staffPrimary = [
   { href: "/dashboard", label: "Home", icon: Home },
-  { href: "/sales", label: "Sales", icon: Receipt },
+  { href: "/sales", label: "Sales", icon: ReceiptText },
   { href: "/inventory", label: "Products", icon: Box },
   { href: "/activity", label: "Activity", icon: Activity },
 ];

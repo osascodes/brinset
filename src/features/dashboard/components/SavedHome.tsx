@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Banknote, Bell, Box, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Receipt, ShoppingBag, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
+import { ArrowRight, Bell, Box, Calendar, ChevronRight, ClipboardList, HandCoins, Lock, LogOut, Receipt, ShoppingBag, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
 import { logoutAction } from "@/features/auth/actions";
 
 type Need = { id: string; title: string; detail: string; status: string; createdAt?: string; number?: string };
@@ -39,9 +39,9 @@ function getTone(label: string): { wrap: string; icon: string; Icon: typeof Rece
   if (label.startsWith("Net profit")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: TrendingUp };
   if (label.startsWith("Low stock")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: Box };
   if (label.startsWith("Orders")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: ShoppingBag };
-  if (label.startsWith("Debts")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: Wallet };
+  if (label.startsWith("Debts")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: HandCoins };
   // Sales today / Sales <date> and fallback
-  return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: Receipt };
+  return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: ShoppingCart };
 }
 
 function hrefFor(label: string) {
@@ -180,7 +180,7 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0 
     timeAgo: getTimeAgo(payment.createdAt),
     amount: `₦${Number(payment.amount).toLocaleString()}`,
     tone: "text-emerald-600",
-    Icon: Banknote,
+    Icon: Wallet,
     iconWrap: "bg-[#EAF8F1] text-[#12B76A]",
     createdAt: payment.createdAt || "",
     href: "",

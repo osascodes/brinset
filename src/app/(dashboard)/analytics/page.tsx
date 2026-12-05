@@ -4,7 +4,7 @@ import { getCurrentBusiness } from "@/features/business/queries";
 import { getAnalytics } from "@/features/analytics/queries";
 import SavedStats from "@/features/analytics/components/SavedStats";
 import SalesOverview from "@/features/analytics/components/SalesOverview";
-import { ArrowRight, Banknote, BarChart2, Coins, Scale, Trophy, Wallet } from "lucide-react";
+import { ArrowRight, BarChart2, Coins, Scale, Trophy, Wallet } from "lucide-react";
 
 // Helper: compute a capped period-over-period % change.
 // Revenue/profit: green when positive, red when negative.
@@ -103,7 +103,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       value: analytics.collectedThisWeek || 0,
       tone: "from-emerald-50 to-emerald-100/40",
       accent: "text-emerald-700",
-      Icon: Banknote,
+      Icon: Wallet,
       pct: collectedPct,
       note: "",
       pctColor: (v: number) => (v >= 0 ? "text-emerald-600" : "text-rose-600"),
