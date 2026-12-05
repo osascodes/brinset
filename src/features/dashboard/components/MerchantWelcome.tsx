@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BarChart3, Box, Receipt, Scale, ShoppingCart, Store, Users, Wallet } from "lucide-react";
+import { BarChart3, Box, Check, ReceiptText, Scale, ShoppingCart, Store, Users, Wallet } from "lucide-react";
 
 const features = [
   { icon: ShoppingCart, title: "Sales Management", text: "Record and manage business sales." },
   { icon: Box, title: "Smart Inventory", text: "Track products and stock levels." },
   { icon: Store, title: "Online Storefront", text: "Give customers a place to browse your products." },
-  { icon: Receipt, title: "WhatsApp Receipts", text: "Share receipts and order details through WhatsApp." },
+  { icon: ReceiptText, title: "Receipt Management", text: "Create, print and share customer receipts." },
   { icon: Scale, title: "Debt Ledger", text: "Keep track of outstanding customer balances." },
   { icon: Users, title: "Customer Management", text: "Keep customer records organised." },
   { icon: BarChart3, title: "Business Analytics", text: "Understand sales and business performance." },
@@ -56,13 +57,11 @@ export function MerchantGuide({
   businessId,
   hasProducts,
   hasStorefront,
-  hasDetails,
   hasStaff,
 }: {
   businessId: string;
   hasProducts: boolean;
   hasStorefront: boolean;
-  hasDetails: boolean;
   hasStaff: boolean;
 }) {
   const [dismissed, setDismissed] = useState(true);
@@ -71,17 +70,21 @@ export function MerchantGuide({
   }, [businessId]);
   if (dismissed) return null;
 
+  const requiredDone = [hasProducts, hasStorefront].filter(Boolean).length;
+  const complete = requiredDone === 2;
   const tasks = [
-    { done: hasProducts, label: "Add your first products", href: "/inventory" },
-    { done: hasStorefront, label: "Set up your online storefront", href: "/settings" },
-    { done: hasDetails, label: "Configure your business details", href: "/settings" },
-    { done: hasStaff, label: "Invite staff (optional)", href: "/staff" },
+    { done: hasProducts, label: "Add your first products", text: "Add products and their prices to your inventory.", href: "/inventory", optional: false },
+    { done: hasStorefront, label: "Set up your online storefront", text: "Customize your shop and business information.", href: "/settings", optional: false },
+    { done: hasStaff, label: "Invite your staff", text: "Invite your team to help manage your business.", href: "/staff", optional: true },
   ];
-  const required = tasks.slice(0, 3);
-  const done = required.filter((task) => task.done).length;
 
   return (
-    <div className="mb-6 space-y-4">
+    <div className="mb-6 space-y-3">
+      <Link href="/settings" className="block rounded-xl border border-[#635BFF]/20 bg-[#635BFF]/10 p-4">
+        <p className="font-semibold text-[#635BFF]">Make your storefront yours</p>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-[#A3A3A3]">Customize your business logo, hero image, shop information and storefront appearance from Settings.</p>
+        <span className="mt-2 inline-block text-sm font-semibold text-[#635BFF]">Go to Settings →</span>
+      </Link>
       <section className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -99,23 +102,29 @@ export function MerchantGuide({
             </div>
           ))}
         </div>
-        <a href="/settings" className="mt-4 block rounded-lg bg-[#635BFF]/10 p-3 text-sm">
-          <span className="font-semibold text-[#635BFF]">Set up your online storefront</span>
-          <span className="mt-1 block text-zinc-600 dark:text-[#A3A3A3]">Make your shop yours. Add your business logo, upload a hero image, update your shop information and customise how customers see your storefront.</span>
-          <span className="mt-2 block font-semibold text-[#635BFF]">Go to Settings →</span>
-        </a>
       </section>
       <section className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Get your business started</h2>
-          <p className="text-sm text-zinc-500">{done} of 3 completed</p>
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">Get your business started</h2>
+            <p className="mt-1 text-sm text-zinc-500 dark:text-[#A3A3A3]">Complete these steps to get the most out of Brinset.</p>
+          </div>
+          <p className="text-sm font-semibold text-[#635BFF]">{complete ? "You’re all set!" : `${requiredDone} of 2 completed`}</p>
         </div>
         <div className="mt-3 space-y-2">
           {tasks.map((task) => (
-            <a key={task.label} href={task.href} className="flex items-center justify-between rounded-lg px-2 py-2 text-sm hover:bg-zinc-50 dark:hover:bg-[#141414]">
-              <span className={task.done ? "text-zinc-400 line-through" : ""}>{task.label}</span>
-              <span className="text-xs text-[#635BFF]">{task.done ? "Done" : "Open"}</span>
-            </a>
+            <Link key={task.label} href={task.href} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-100 px-3 py-3 dark:border-[#222222]">
+              <span className="flex items-start gap-2">
+                <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${task.done ? "bg-emerald-500 text-white" : "border border-zinc-300 dark:border-[#333]"}`}>
+                  {task.done ? <Check className="h-3 w-3" /> : null}
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold">{task.label}{task.optional ? <span className="ml-2 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-[#141414]">Optional</span> : null}</span>
+                  <span className="mt-0.5 block text-xs text-zinc-500 dark:text-[#737373]">{task.text}</span>
+                </span>
+              </span>
+              <span className="shrink-0 text-sm font-semibold text-[#635BFF]">Open →</span>
+            </Link>
           ))}
         </div>
       </section>

@@ -118,10 +118,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     const products = await getProducts().catch(() => []);
     const supabase = await (await import("@/lib/supabase/server")).createServerSupabase();
     const { count } = await supabase.from("staff_members").select("id", { count: "exact", head: true }).eq("business_id", business.id);
+    const storefrontParts = [business.logo_url, business.hero_url, business.store_headline, business.store_description].filter(Boolean).length;
     guide = {
       hasProducts: products.length > 0,
-      hasStorefront: Boolean(business.logo_url || business.hero_url || business.store_headline),
-      hasDetails: Boolean(business.phone && business.address),
+      hasStorefront: storefrontParts >= 2,
       hasStaff: (count || 0) > 0,
     };
   }
