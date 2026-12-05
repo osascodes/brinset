@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BarChart3, Box, Check, ReceiptText, Scale, ShoppingCart, Store, Users, Wallet } from "lucide-react";
+import { BarChart3, Box, Check, PackagePlus, ReceiptText, Scale, ShoppingCart, Store, Users, Wallet } from "lucide-react";
 
 const features = [
   { icon: ShoppingCart, title: "Sales Management", text: "Record and manage business sales." },
@@ -21,8 +20,7 @@ export function MerchantWelcomeModal({ shop }: { shop: string }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    const key = `brinset-welcome-${shop}`;
-    if (!localStorage.getItem(key)) setOpen(true);
+    if (!localStorage.getItem(`brinset-welcome-${shop}`)) setOpen(true);
   }, [shop]);
 
   if (!open) return null;
@@ -64,6 +62,7 @@ export function MerchantGuide({
   hasStorefront: boolean;
   hasStaff: boolean;
 }) {
+  const router = useRouter();
   const [dismissed, setDismissed] = useState(true);
   useEffect(() => {
     setDismissed(localStorage.getItem(`brinset-guide-${businessId}`) === "1");
@@ -73,18 +72,24 @@ export function MerchantGuide({
   const requiredDone = [hasProducts, hasStorefront].filter(Boolean).length;
   const complete = requiredDone === 2;
   const tasks = [
-    { done: hasProducts, label: "Add your first products", text: "Add products and their prices to your inventory.", href: "/inventory", optional: false },
-    { done: hasStorefront, label: "Set up your online storefront", text: "Customize your shop and business information.", href: "/settings", optional: false },
-    { done: hasStaff, label: "Invite your staff", text: "Invite your team to help manage your business.", href: "/staff", optional: true },
+    { done: hasProducts, icon: PackagePlus, label: "Add your first products", text: "Add products and their prices to your inventory.", href: "/inventory", optional: false },
+    { done: hasStorefront, icon: Store, label: "Set up your online storefront", text: "Customize your shop and business information.", href: "/settings", optional: false },
+    { done: hasStaff, icon: Users, label: "Invite your staff", text: "Invite your team to help manage your business.", href: "/staff", optional: true },
   ];
+
+  const go = (href: string) => {
+    window.dispatchEvent(new Event("brinset-pause-refresh"));
+    router.push(href);
+  };
 
   return (
     <div className="mb-6 space-y-3">
-      <Link href="/settings" className="block rounded-xl border border-[#635BFF]/20 bg-[#635BFF]/10 p-4">
-        <p className="font-semibold text-[#635BFF]">Make your storefront yours</p>
+      <button type="button" onClick={() => go("/settings")} className="block w-full rounded-xl border border-zinc-200 bg-white p-4 text-left dark:border-[#222222] dark:bg-[#0D0D0D]">
+        <p className="font-semibold">Make your storefront yours</p>
         <p className="mt-1 text-sm text-zinc-600 dark:text-[#A3A3A3]">Customize your business logo, hero image, shop information and storefront appearance from Settings.</p>
         <span className="mt-2 inline-block text-sm font-semibold text-[#635BFF]">Go to Settings →</span>
-      </Link>
+      </button>
+
       <section className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -103,28 +108,45 @@ export function MerchantGuide({
           ))}
         </div>
       </section>
+
       <section className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
-        <div className="flex items-center justify-between gap-3">
-          <div>
+        {complete ? (
+          <div className="mb-4 rounded-xl border border-zinc-200 p-4 dark:border-[#222222]">
+            <p className="font-semibold">You’re all set!</p>
+            <p className="mt-2 text-xl font-semibold text-[#635BFF]">2 of 2 completed</p>
+            <p className="mt-2 text-sm text-zinc-600 dark:text-[#A3A3A3]">You’ve completed the essential Brinset setup. Your business workspace is ready to go.</p>
+            <span className="mt-3 inline-block rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-600">Setup complete</span>
+          </div>
+        ) : (
+          <>
             <h2 className="text-lg font-semibold">Get your business started</h2>
             <p className="mt-1 text-sm text-zinc-500 dark:text-[#A3A3A3]">Complete these steps to get the most out of Brinset.</p>
-          </div>
-          <p className="text-sm font-semibold text-[#635BFF]">{complete ? "You’re all set!" : `${requiredDone} of 2 completed`}</p>
-        </div>
-        <div className="mt-3 space-y-2">
+            <div className="mt-3 flex items-center justify-between text-sm">
+              <span className="text-zinc-500">Setup progress</span>
+              <span className="font-semibold">{requiredDone} of 2 completed</span>
+            </div>
+            <div className="mt-2 h-1.5 rounded-full bg-zinc-100 dark:bg-[#222222]">
+              <div className="h-1.5 rounded-full bg-[#635BFF]" style={{ width: `${(requiredDone / 2) * 100}%` }} />
+            </div>
+          </>
+        )}
+        <div className="mt-3 divide-y divide-zinc-100 dark:divide-[#222222]">
           {tasks.map((task) => (
-            <Link key={task.label} href={task.href} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-100 px-3 py-3 dark:border-[#222222]">
-              <span className="flex items-start gap-2">
-                <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${task.done ? "bg-emerald-500 text-white" : "border border-zinc-300 dark:border-[#333]"}`}>
-                  {task.done ? <Check className="h-3 w-3" /> : null}
+            <button key={task.label} type="button" onClick={() => go(task.href)} className="flex w-full items-center justify-between gap-3 py-3 text-left">
+              <span className="flex items-start gap-3">
+                <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${task.done ? "bg-emerald-500/15 text-emerald-600" : "bg-zinc-100 text-zinc-500 dark:bg-[#141414]"}`}>
+                  {task.done ? <Check className="h-4 w-4" /> : <task.icon className="h-4 w-4" />}
                 </span>
                 <span>
-                  <span className="block text-sm font-semibold">{task.label}{task.optional ? <span className="ml-2 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-[#141414]">Optional</span> : null}</span>
+                  <span className="block text-sm font-semibold">
+                    {task.label}
+                    {task.optional ? <span className="ml-2 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-[#141414]">Optional</span> : null}
+                  </span>
                   <span className="mt-0.5 block text-xs text-zinc-500 dark:text-[#737373]">{task.text}</span>
                 </span>
               </span>
               <span className="shrink-0 text-sm font-semibold text-[#635BFF]">Open →</span>
-            </Link>
+            </button>
           ))}
         </div>
       </section>
