@@ -56,15 +56,15 @@ export default function StaffForm() {
         {errorMessage ? <p className="text-sm text-red-500">{errorMessage}</p> : null}
         <div className="space-y-1.5">
           <Label className="text-zinc-600">Full name</Label>
-          <Input name="name" placeholder="Ada Okafor" required />
+          <Input name="name" placeholder="Enter full name" required />
         </div>
         <div className="space-y-1.5">
           <Label className="text-zinc-600">Phone</Label>
-          <Input name="phone" placeholder="08012345678" required />
+          <Input name="phone" placeholder="Enter phone number" required />
         </div>
         <div className="space-y-1.5">
           <Label className="text-zinc-600">Email</Label>
-          <Input name="email" type="email" placeholder="ada@shop.com" required />
+          <Input name="email" type="email" placeholder="you@example.com" required />
         </div>
         <div className="space-y-1.5">
           <Label className="text-zinc-600">Role</Label>

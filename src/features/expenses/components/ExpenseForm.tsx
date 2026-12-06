@@ -61,7 +61,7 @@ export default function ExpenseForm({ offlineMode = false, onQueued }: { offline
       {saved ? <p className="text-sm text-emerald-700">Expense saved successfully.</p> : null}
       <div className="space-y-1.5">
         <Label className="text-zinc-600">What did you spend on?</Label>
-        <Input name="title" placeholder="Fabric" required />
+        <Input name="title" placeholder="Enter expense name" required />
       </div>
       <div className="space-y-1.5">
         <Label className="text-zinc-600">Category</Label>

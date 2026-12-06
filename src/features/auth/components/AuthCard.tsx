@@ -1,14 +1,14 @@
-import Link from "next/link";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import AuthHeader from "@/components/common/AuthHeader";
 import AuthShell from "@/features/auth/components/AuthShell";
+import AuthBack from "@/features/auth/components/AuthBack";
 
 export default function AuthCard({
   children,
   title,
   subtitle,
   backHref = "/",
-  backLabel = "← Back",
+  backLabel = "Back",
 }: {
   children: React.ReactNode;
   title: string;
@@ -19,9 +19,7 @@ export default function AuthCard({
   return (
     <AuthShell>
     <div className="w-full max-w-md px-1 py-2">
-      <Link href={backHref} className="inline-flex text-sm font-medium text-zinc-500 hover:text-zinc-950">
-        {backLabel}
-      </Link>
+      <AuthBack href={backHref} label={backLabel} />
       <div className="mx-auto mt-3 w-full max-w-md">
         <Card className="border-[#E5E7EB] bg-white shadow-sm">
           <CardHeader className="space-y-2 px-5 pt-5">

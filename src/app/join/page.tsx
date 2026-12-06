@@ -79,7 +79,7 @@ function JoinForm() {
             name="code"
             value={code}
             onChange={(event) => setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8))}
-            placeholder="A1B2C3D4"
+            placeholder="Enter your 8-character invite code"
             autoCapitalize="characters"
             required
           />

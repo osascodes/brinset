@@ -55,7 +55,7 @@ export default function ProductForm({ canEditCost = false }: { canEditCost?: boo
       {saved ? <p className="text-sm text-emerald-700">Product saved successfully.</p> : null}
       <div className="space-y-1.5">
         <Label className="text-zinc-600">Product</Label>
-        <Input {...form.register("name")} placeholder="Ankara gown" />
+        <Input {...form.register("name")} placeholder="Enter product name" />
         {form.formState.errors.name ? <p className="text-xs text-red-400">{form.formState.errors.name.message}</p> : null}
       </div>
       <div className="space-y-1.5">

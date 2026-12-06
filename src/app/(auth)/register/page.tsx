@@ -55,7 +55,7 @@ export default function RegisterPage() {
 
         <div className="space-y-1.5">
           <Label htmlFor="full_name" className="text-zinc-600">Full name</Label>
-          <Input {...form.register('full_name')} placeholder="Ada Okafor" autoComplete="name" />
+          <Input {...form.register('full_name')} placeholder="Enter your full name" autoComplete="name" />
           {form.formState.errors.full_name ? <p className="text-xs text-red-500">{form.formState.errors.full_name.message}</p> : null}
         </div>
         <div className="space-y-1.5">

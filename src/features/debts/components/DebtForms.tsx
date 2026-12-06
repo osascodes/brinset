@@ -67,7 +67,7 @@ export function DebtForm({ customers }: { customers: Customer[] }) {
         </div>
         {adding ? (
           <div className="space-y-2 rounded-xl border border-zinc-200 p-3">
-            <Input value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="Customer name" />
+            <Input value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="Enter customer name" />
             <Input value={newPhone} onChange={(event) => setNewPhone(event.target.value)} placeholder="Phone, optional" />
             <Button type="button" onClick={addCustomer} className="h-9 w-full bg-[#635BFF] text-white" disabled={pending}>{pending ? "Saving..." : "Save customer"}</Button>
           </div>
@@ -85,7 +85,7 @@ export function DebtForm({ customers }: { customers: Customer[] }) {
       </div>
       <div className="space-y-1.5">
         <Label className="text-zinc-600">Note</Label>
-        <Input name="note" placeholder="2 gowns, pay Friday" />
+        <Input name="note" placeholder="Add a note" />
       </div>
       <Button type="submit" className="w-full bg-[#635BFF] text-white" disabled={pending || list.length === 0}>{pending ? "Saving..." : saved ? "Debt recorded" : "Save debt"}</Button>
     </form>

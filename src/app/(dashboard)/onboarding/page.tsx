@@ -77,7 +77,7 @@ export default function OnboardingPage() {
           {errorMessage ? <div className="rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-600">{errorMessage}</div> : null}
           <div className="space-y-1.5">
             <Label className="text-zinc-600 dark:text-[#A3A3A3]">Business name</Label>
-            <Input {...form.register("name")} placeholder="Ada Fashion" />
+            <Input {...form.register("name")} placeholder="Enter your business name" />
             <p className="inline-flex rounded-full bg-zinc-100 px-3 py-1 text-xs text-zinc-500">
               Storefront link: brinset.shop/<span className="font-medium text-[#635BFF]">{slug}</span>
             </p>
