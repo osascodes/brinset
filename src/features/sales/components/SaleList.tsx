@@ -1,4 +1,5 @@
 "use client";
+import CtaArrow from "@/components/CtaArrow";
 
 import { formatLagosDateTime } from "@/lib/dates";
 import { useEffect, useMemo, useState } from "react";
@@ -80,7 +81,7 @@ export default function SaleList({ sales, todayOnly = false, canVoid = false }: 
     <div id="sales-list" className="space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold text-zinc-950">{todayOnly ? "Today's sales" : "Sales History"}</h2>
-        <Link href="/sales" className="text-sm font-medium text-[#635BFF]">View all</Link>
+        <Link href="/sales" className="text-sm font-medium text-[#635BFF]">View all <CtaArrow /></Link>
       </div>
 
       <input
@@ -118,7 +119,7 @@ export default function SaleList({ sales, todayOnly = false, canVoid = false }: 
                     <p className="text-lg font-semibold text-zinc-950">₦{sale.total.toLocaleString()}</p>
                   </div>
                   <Link href={`/sales/${sale.id}`} className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF]">
-                    View receipt →
+                    View receipt <CtaArrow />
                   </Link>
                 </div>
               </div>

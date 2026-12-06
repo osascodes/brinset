@@ -1,4 +1,5 @@
 "use client";
+import CtaArrow from "@/components/CtaArrow";
 
 import Link from "next/link";
 import Navbar from "@/components/navbar";
@@ -561,7 +562,7 @@ export default function Home() {
                 href="#features"
                 className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#635BFF] hover:underline"
               >
-                Learn more about Brinset →
+                Learn more about Brinset <CtaArrow />
               </a>
             </div>
 
@@ -744,7 +745,7 @@ export default function Home() {
                 href="#"
                 className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#635BFF]"
               >
-                See full guide →
+                See full guide <CtaArrow />
               </a>
             </div>
 
@@ -753,7 +754,7 @@ export default function Home() {
                 <div key={num} className="relative rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
                   {i < steps.length - 1 && (
                     <div className="absolute -right-5 top-8 z-10 hidden sm:block">
-                      →
+                      <CtaArrow />
                     </div>
                   )}
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#635BFF] text-sm font-bold text-white">
@@ -948,7 +949,7 @@ export default function Home() {
               href="/register"
               className="inline-flex h-12 shrink-0 items-center gap-2 rounded-lg bg-white px-7 text-sm font-bold text-[#635BFF] shadow-lg transition hover:opacity-90 whitespace-nowrap"
             >
-              Get started for free →
+              Get started for free <CtaArrow />
             </Link>
           </div>
         </div>

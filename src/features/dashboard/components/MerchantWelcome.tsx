@@ -1,4 +1,5 @@
 "use client";
+import CtaArrow from "@/components/CtaArrow";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -29,7 +30,7 @@ export function MerchantWelcomeModal({ shop, preview = false }: { shop: string; 
             router.replace("/dashboard");
           }}
         >
-          Go to my dashboard →
+          Go to my dashboard <CtaArrow />
         </button>
       </div>
     </div>
@@ -131,7 +132,7 @@ export function MerchantGuide({
                 <span className="mt-0.5 block text-xs text-zinc-500 dark:text-[#737373]">{task.text}</span>
               </span>
             </span>
-            <span className="shrink-0 text-sm font-semibold text-[#635BFF]">Open →</span>
+            <span className="shrink-0 text-sm font-semibold text-[#635BFF]">Open <CtaArrow /></span>
           </button>
         ))}
       </div>

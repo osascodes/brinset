@@ -1,4 +1,5 @@
 "use client";
+import CtaArrow from "@/components/CtaArrow";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -346,7 +347,7 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-zinc-900">Recent activity</h2>
             <Link href="/activity" prefetch className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF] hover:underline">
-              View all →
+              View all <CtaArrow />
             </Link>
           </div>
           <div className="mt-4 space-y-3.5">

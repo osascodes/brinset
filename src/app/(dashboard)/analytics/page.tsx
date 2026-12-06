@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import CtaArrow from "@/components/CtaArrow";
 import { getAuthState } from "@/lib/auth/utils";
 import { getCurrentBusiness } from "@/features/business/queries";
 import { getAnalytics } from "@/features/analytics/queries";
@@ -190,7 +191,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <section className="analytics-card mt-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold dark:text-[#A3A3A3]">Top-selling products</h2>
-            <a href={productHref} className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF]">View all →</a>
+            <a href={productHref} className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF]">View all <CtaArrow /></a>
           </div>
           <div className="mt-3 space-y-4">
             {topShown.length === 0 ? (
