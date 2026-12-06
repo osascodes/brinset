@@ -1,4 +1,5 @@
 import Link from "next/link";
+import BackLink from "@/components/dashboard/BackLink";
 import { redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { getAuthState } from "@/lib/auth/utils";
@@ -31,9 +32,7 @@ export default async function TopProductsPage({ searchParams }: { searchParams: 
   return (
     <main className="w-full overflow-x-hidden px-4 py-6 pb-24 md:px-8">
       <div className="mx-auto w-full max-w-3xl">
-        <Link href={`/analytics${back.toString() ? `?${back}` : ""}`} className="inline-flex items-center gap-1 text-sm font-medium text-[#635BFF]">
-          <ChevronLeft className="h-4 w-4" /> Back to Analytics
-        </Link>
+        <BackLink href={`/analytics${back.toString() ? `?${back}` : ""}`} label="Analytics" />
         <h1 className="mt-3 text-3xl font-semibold">Top-selling products</h1>
         <p className="mt-1 text-sm text-zinc-500 dark:text-[#A3A3A3]">Ranked by units sold for the selected period.</p>
         <section className="mt-5 rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">

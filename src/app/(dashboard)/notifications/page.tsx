@@ -1,4 +1,5 @@
 import Link from "next/link";
+import BackLink from "@/components/dashboard/BackLink";
 import { ShoppingBag } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getCurrentBusiness } from "@/features/business/queries";
@@ -32,7 +33,8 @@ export default async function NotificationsPage() {
     <main className="px-4 py-8 md:px-8">
       <MarkAlertsSeen />
       <div className="mx-auto max-w-3xl">
-        <h1 className="text-2xl font-semibold text-zinc-950">Alerts</h1>
+        <BackLink href="/dashboard" label="Home" />
+        <h1 className="mt-3 text-2xl font-semibold text-zinc-950">Alerts</h1>
         <p className="mt-2 text-sm text-zinc-400">Low stock, new store orders, and unpaid debts.</p>
         {phone && (lowStock.length > 0 || orders.length > 0) ? (
           <div className="mt-6 flex flex-col gap-2 sm:flex-row">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import BackLink from "@/components/dashboard/BackLink";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentBusiness } from "@/features/business/queries";
 import { getCustomerHistory } from "@/features/customers/history";
@@ -15,7 +16,7 @@ export default async function CustomerHistoryPage({ params }: { params: Promise<
   return (
     <main className="px-4 py-8 md:px-8">
       <div className="mx-auto max-w-3xl">
-        <Link href="/customers" className="text-sm text-zinc-400">Back to customers</Link>
+        <BackLink href="/customers" label="Customers" />
         <h1 className="mt-3 text-2xl font-semibold text-zinc-950">{history.customer.name}</h1>
         <p className="mt-1 text-sm text-zinc-400">{history.customer.phone || "No phone"}</p>
         <div className="mt-4 flex items-center gap-3">

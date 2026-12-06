@@ -1,4 +1,5 @@
 import Link from "next/link";
+import BackLink from "@/components/dashboard/BackLink";
 import { notFound, redirect } from "next/navigation";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getCurrentBusiness } from "@/features/business/queries";
@@ -45,9 +46,7 @@ export default async function ReceiptPage({
   return (
     <main className="px-4 py-8 md:px-8">
       <div className="mx-auto max-w-md">
-        <Link href="/sales" className="text-sm text-zinc-400 hover:text-zinc-950 print:hidden">
-          Back to sales
-        </Link>
+        <div className="print:hidden"><BackLink href="/sales" label="Sales" /></div>
         <article id="receipt-card" className="mt-4 rounded-2xl border border-zinc-200 bg-white px-6 py-7 text-zinc-950 print:border-0">
           {sale.status === "voided" ? (
             <div className="mb-4 rounded-lg bg-zinc-100 p-3 text-sm text-zinc-700">

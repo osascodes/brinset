@@ -1,6 +1,7 @@
 import { BarChart3, Box, ReceiptText, Scale, ShoppingCart, Store, Users, Wallet } from "lucide-react";
 import { getCurrentBusiness } from "@/features/business/queries";
 import { redirect } from "next/navigation";
+import BackLink from "@/components/dashboard/BackLink";
 
 const features = [
   { icon: ShoppingCart, title: "Sales Management", text: "Record and manage business sales." },
@@ -20,7 +21,9 @@ export default async function FeatureGuidePage() {
   return (
     <main className="min-h-screen bg-zinc-50 px-4 py-6 pb-24 text-zinc-950 dark:bg-[#000000] dark:text-white md:px-8">
       <div className="mx-auto max-w-3xl">
-        <h1 className="text-2xl font-semibold text-zinc-950 dark:text-white">Feature guide</h1>
+        <BackLink href="/dashboard" label="Home" />
+        <h1 className="mt-3 text-2xl font-semibold text-zinc-950 dark:text-white">Feature guide</h1>
+        <!--broken--> className="text-2xl font-semibold text-zinc-950 dark:text-white">Feature guide</h1>
         <p className="mt-1 text-sm text-zinc-500 dark:text-[#A3A3A3]">Explore the tools available in your Brinset workspace.</p>
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3">
           {features.map((item) => (
