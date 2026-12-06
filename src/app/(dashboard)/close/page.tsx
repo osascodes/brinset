@@ -37,7 +37,6 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
       <div className="mx-auto max-w-xl">
         <BackLink href="/dashboard" label="Home" />
         <h1 className="mt-3 text-2xl font-semibold text-zinc-950">Close of day</h1>
-        <!--broken--> className="text-2xl font-semibold text-zinc-950">Close of day</h1>
         <p className="mt-2 text-sm text-zinc-500">See what you sold, what you collected, and what is still owed.</p>
         <form className="mt-5 flex items-center gap-2">
           <input type="date" name="date" defaultValue={dateValue} className="h-11 rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-950" />

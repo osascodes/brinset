@@ -23,7 +23,6 @@ export default async function FeatureGuidePage() {
       <div className="mx-auto max-w-3xl">
         <BackLink href="/dashboard" label="Home" />
         <h1 className="mt-3 text-2xl font-semibold text-zinc-950 dark:text-white">Feature guide</h1>
-        <!--broken--> className="text-2xl font-semibold text-zinc-950 dark:text-white">Feature guide</h1>
         <p className="mt-1 text-sm text-zinc-500 dark:text-[#A3A3A3]">Explore the tools available in your Brinset workspace.</p>
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3">
           {features.map((item) => (
