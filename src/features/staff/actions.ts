@@ -266,7 +266,10 @@ export async function joinStaffAction(formData: FormData) {
   } else {
     const admin = createAdminSupabase();
     const userId = created.user?.id;
-    const authEmail = created.user?.email || (await supabase.auth.getUser()).data.user?.email;
+    const { data: { user: sessionUser } } = await supabase.auth.getUser();
+    const authUser = sessionUser ?? created.user;
+    const authEmail = authUser?.email;
+    const emailConfirmedAt = authUser?.email_confirmed_at;
     if (admin && userId) {
       const { data: invite } = await admin
         .from("staff_members")
@@ -285,6 +288,7 @@ export async function joinStaffAction(formData: FormData) {
         : { data: [] };
       const decision = evaluateInviteAcceptance({
         authenticatedEmail: authEmail,
+        emailConfirmedAt,
         invite: invite
           ? {
               email: invite.email,

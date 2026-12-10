@@ -4,7 +4,7 @@
 -- Role, user account, and historical sales are not modified.
 -- Rejoining a revoked member requires a new invitation row.
 -- Owning a business does not hide an active staff membership elsewhere.
--- Accepting an invite uses the authenticated account email, never a client-supplied email.
+-- Accepting an invite uses the confirmed auth.users email. Unconfirmed addresses and client-supplied emails are rejected.
 -- Safe to rerun.
 
 create table if not exists public.staff_access_events (
@@ -283,6 +283,7 @@ set search_path = public
 as $$
 declare
   v_email text;
+  v_confirmed timestamptz;
   v_member public.staff_members%rowtype;
   v_now timestamptz := now();
 begin
@@ -290,17 +291,17 @@ begin
     raise exception 'Sign in required';
   end if;
 
-  select nullif(lower(btrim(u.email)), '')
-    into v_email
+  select nullif(lower(btrim(u.email)), ''), u.email_confirmed_at
+    into v_email, v_confirmed
   from auth.users u
   where u.id = auth.uid();
 
-  if v_email is null then
-    v_email := nullif(lower(btrim(coalesce(auth.jwt() ->> 'email', ''))), '');
-  end if;
-
   if v_email is null or position('@' in v_email) = 0 then
     raise exception 'Your account has no email address.';
+  end if;
+
+  if v_confirmed is null then
+    raise exception 'Confirm your email address before joining this business.';
   end if;
 
   select * into v_member

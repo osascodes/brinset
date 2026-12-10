@@ -10,7 +10,7 @@ export type InviteDecision =
   | { ok: true }
   | {
       ok: false;
-      reason: "missing-email" | "not-found" | "email-mismatch" | "used" | "expired" | "inactive" | "already-member";
+      reason: "missing-email" | "unverified-email" | "not-found" | "email-mismatch" | "used" | "expired" | "inactive" | "already-member";
     };
 
 export function normalizeAccountEmail(value: string | null | undefined) {
@@ -18,14 +18,21 @@ export function normalizeAccountEmail(value: string | null | undefined) {
   return email.includes("@") ? email : "";
 }
 
+export function isConfirmedEmailTimestamp(value: string | null | undefined) {
+  if (!value || !String(value).trim()) return false;
+  return Number.isFinite(new Date(value).getTime());
+}
+
 export function evaluateInviteAcceptance(input: {
   authenticatedEmail: string | null | undefined;
+  emailConfirmedAt?: string | null;
   invite: InviteRecord | null;
   alreadyMember?: boolean;
   now?: number;
 }): InviteDecision {
   const email = normalizeAccountEmail(input.authenticatedEmail);
   if (!email) return { ok: false, reason: "missing-email" };
+  if (!isConfirmedEmailTimestamp(input.emailConfirmedAt)) return { ok: false, reason: "unverified-email" };
   if (!input.invite) return { ok: false, reason: "not-found" };
 
   const invited = normalizeAccountEmail(input.invite.email);
@@ -44,6 +51,7 @@ export function evaluateInviteAcceptance(input: {
 export function inviteAcceptanceMessage(decision: InviteDecision) {
   if (decision.ok) return "";
   if (decision.reason === "missing-email") return "Your account has no email address.";
+  if (decision.reason === "unverified-email") return "Confirm your email address before joining this business.";
   if (decision.reason === "email-mismatch") return "This invitation was sent to a different email address.";
   if (decision.reason === "used") return "This invitation has already been used.";
   if (decision.reason === "expired") return "This invitation has expired.";
