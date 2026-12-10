@@ -1,6 +1,6 @@
 import { getAuthState } from "@/lib/auth/utils";
 import { getCurrentBusiness } from "@/features/business/queries";
-import { blockedDestination } from "@/features/staff/access";
+import { workspaceGate } from "@/features/staff/access";
 import { redirect } from "next/navigation";
 import AppNav from "@/components/dashboard/AppNav";
 import { getAlertCount } from "@/features/notifications/queries";
@@ -17,10 +17,8 @@ export default async function DashboardLayout({
 }) {
   const { user, offline } = await getAuthState();
   if (!user && !offline) redirect("/login");
-  if (user && !offline) {
-    const blocked = await blockedDestination();
-    if (blocked) redirect(blocked);
-  }
+  const gate = user && !offline ? await workspaceGate() : { destination: null, canSwitch: false };
+  if (gate.destination) redirect(gate.destination);
 
   let business = null;
   try {
@@ -46,7 +44,7 @@ export default async function DashboardLayout({
       <SyncPayments />
       <SyncStock />
       <div className="md:flex">
-        <AppNav role={business?.role === "owner" ? "owner" : "staff"} alertCount={alertCount} />
+        <AppNav role={business?.role === "owner" ? "owner" : "staff"} alertCount={alertCount} canSwitch={gate.canSwitch} />
         <div className="dashboard-main min-w-0 flex-1 pb-20 md:pb-0">{children}</div>
       </div>
     </div>

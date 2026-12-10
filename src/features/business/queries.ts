@@ -1,3 +1,5 @@
+import { canOperateBusiness, loadMyAccess, readSelectedBusinessId } from "@/features/staff/access";
+import { selectedWorkspace } from "@/features/staff/status";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 const businessFields = "id, name, phone, category, slug, logo_url, instagram, tiktok, website, hero_url, store_headline, store_description, address, plan, trial_ends_at";
@@ -19,42 +21,38 @@ export async function getCurrentBusiness() {
 
   if (!user) return null;
 
-  const { data: membership } = await supabase.rpc("current_membership");
-  const row = Array.isArray(membership) ? membership[0] : membership;
-  if (row?.id) {
-    if (row.role === "owner") {
-      const { data: owned } = await supabase.from("businesses").select("id").eq("id", row.id).eq("owner_id", user.id).maybeSingle();
-      if (owned) return withPlan(supabase, row);
-    } else {
-      const { data: memberships } = await supabase
-        .from("staff_members")
-        .select("active, invite_revoked_at, role")
-        .eq("user_id", user.id)
-        .eq("business_id", row.id);
-      const open = (memberships ?? []).find((item) => item.active && !item.invite_revoked_at);
-      if (open) return withPlan(supabase, { ...row, role: open.role || row.role });
-    }
-  }
+  const [rows, selectedId] = await Promise.all([loadMyAccess(), readSelectedBusinessId()]);
+  const chosen = selectedWorkspace(rows, selectedId);
+  if (!chosen) return null;
+  if (!(await canOperateBusiness(chosen.businessId))) return null;
 
-  const { data: ownedRows } = await supabase
-    .from("businesses")
-    .select(businessFields)
-    .eq("owner_id", user.id)
-    .limit(1);
-  const owned = ownedRows?.[0];
-  if (owned) return { ...owned, role: "owner" };
+  const role = chosen.kind === "owner" ? "owner" : chosen.role || "staff";
+  const rpc = await supabase.rpc("current_membership", { p_business_id: chosen.businessId });
+  const rpcRow = !rpc.error ? (Array.isArray(rpc.data) ? rpc.data[0] : rpc.data) : null;
+  if (rpcRow?.id === chosen.businessId) return withPlan(supabase, { ...rpcRow, role });
+
+  if (chosen.kind === "owner") {
+    const { data: owned } = await supabase
+      .from("businesses")
+      .select(businessFields)
+      .eq("id", chosen.businessId)
+      .eq("owner_id", user.id)
+      .maybeSingle();
+    if (!owned) return null;
+    return { ...owned, role: "owner" };
+  }
 
   const { data: staffRows } = await supabase
     .from("staff_members")
     .select(`role, active, invite_revoked_at, businesses(${businessFields})`)
     .eq("user_id", user.id)
+    .eq("business_id", chosen.businessId)
     .eq("active", true)
     .is("invite_revoked_at", null)
     .limit(1);
-
   const staff = staffRows?.[0];
   if (!staff?.active || staff.invite_revoked_at) return null;
   const shop = Array.isArray(staff.businesses) ? staff.businesses[0] : staff.businesses;
   if (!shop) return null;
-  return { ...shop, role: staff.role || "staff" };
+  return { ...shop, role: staff.role || role };
 }

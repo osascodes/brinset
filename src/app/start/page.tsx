@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Store, UserRound } from "lucide-react";
 import { logoutAction } from "@/features/auth/actions";
-import { loadMyAccess } from "@/features/staff/access";
+import { loadMyAccess, readSelectedBusinessId } from "@/features/staff/access";
 import { accessDestination } from "@/features/staff/status";
 import { createServerSupabase } from "@/lib/supabase/server";
 
@@ -11,9 +11,8 @@ export default async function StartPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (user) {
     const rows = await loadMyAccess();
-    const dest = accessDestination(rows, "/start");
+    const dest = accessDestination(rows, "/start", await readSelectedBusinessId());
     if (dest) redirect(dest);
-    if (rows.some((row) => row.status === "active")) redirect("/dashboard");
   }
   return (
     <main className="flex min-h-screen items-center justify-center bg-white px-4 py-8 text-zinc-950 dark:bg-[#000000] dark:text-white">

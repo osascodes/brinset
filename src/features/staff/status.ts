@@ -46,23 +46,70 @@ export function staffActions(status: RosterStatus, joined: boolean) {
 }
 
 export function hasActiveMembership(rows: AccessMembership[]) {
-  return rows.some((row) => row.status === "active");
+  return activeWorkspaces(rows).length > 0;
 }
 
-export function accessDestination(rows: AccessMembership[], pathname: string) {
-  const active = hasActiveMembership(rows);
-  const paused = rows.some((row) => row.status === "paused");
-  const revoked = rows.some((row) => row.status === "revoked");
-  const onPaused = pathname === "/access/paused" || pathname.startsWith("/access/paused/");
-  const onEnded = pathname === "/access/ended" || pathname.startsWith("/access/ended/");
+function preferOwner(current: AccessMembership, next: AccessMembership) {
+  return next.kind === "owner" && current.kind !== "owner" ? next : current;
+}
 
-  if (active) {
-    if (onPaused || onEnded) return "/dashboard";
+export function activeWorkspaces(rows: AccessMembership[]) {
+  const byBusiness = new Map<string, AccessMembership>();
+  for (const row of rows) {
+    if (row.status !== "active") continue;
+    const current = byBusiness.get(row.businessId);
+    byBusiness.set(row.businessId, current ? preferOwner(current, row) : row);
+  }
+  return [...byBusiness.values()].sort((a, b) => a.businessName.localeCompare(b.businessName) || a.businessId.localeCompare(b.businessId));
+}
+
+export function unavailableWorkspaces(rows: AccessMembership[]) {
+  const open = new Set(activeWorkspaces(rows).map((row) => row.businessId));
+  const byBusiness = new Map<string, AccessMembership>();
+  for (const row of rows) {
+    if (row.status === "active" || open.has(row.businessId)) continue;
+    const current = byBusiness.get(row.businessId);
+    if (!current || (row.status === "paused" && current.status !== "paused")) byBusiness.set(row.businessId, row);
+  }
+  return [...byBusiness.values()].sort((a, b) => a.businessName.localeCompare(b.businessName));
+}
+
+export function selectedWorkspace(rows: AccessMembership[], selectedId: string | null) {
+  const active = activeWorkspaces(rows);
+  if (selectedId) {
+    const chosen = active.find((row) => row.businessId === selectedId);
+    if (chosen) return chosen;
+  }
+  return active.length === 1 ? active[0] : null;
+}
+
+function onPath(pathname: string, prefix: string) {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+export function accessDestination(rows: AccessMembership[], pathname: string, selectedId: string | null = null) {
+  const active = activeWorkspaces(rows);
+  const selected = selectedId ? active.find((row) => row.businessId === selectedId) : undefined;
+  const onPaused = onPath(pathname, "/access/paused");
+  const onEnded = onPath(pathname, "/access/ended");
+  const onChoose = onPath(pathname, "/businesses");
+  const onStart = pathname === "/start";
+  const onboarding = onPath(pathname, "/onboarding");
+  const owns = rows.some((row) => row.kind === "owner" && row.status === "active");
+
+  if (active.length === 0) {
+    if (rows.some((row) => row.status === "paused")) return onPaused ? null : "/access/paused";
+    if (rows.some((row) => row.status === "revoked")) return onEnded ? null : "/access/ended";
+    if (onPaused || onEnded || onChoose) return "/start";
     return null;
   }
-  if (paused) return onPaused ? null : "/access/paused";
-  if (revoked) return onEnded ? null : "/access/ended";
-  if (onPaused || onEnded) return "/start";
+
+  if (onboarding && !owns) return null;
+
+  if (active.length > 1 && !selected) return onChoose ? null : "/businesses";
+
+  if (onPaused || onEnded || onStart) return "/dashboard";
+  if (onChoose && active.length === 1) return "/dashboard";
   return null;
 }
 

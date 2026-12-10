@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { accessDestination, type AccessMembership } from "@/features/staff/status";
+import { BUSINESS_COOKIE, parseBusinessId } from "@/features/business/selection";
 
 const appPrefixes = [
   "/dashboard",
@@ -19,6 +20,7 @@ const appPrefixes = [
   "/account",
   "/close",
   "/features",
+  "/businesses",
 ];
 
 function mapAccess(data: unknown): AccessMembership[] {
@@ -101,7 +103,8 @@ export async function updateSession(request: NextRequest) {
   let destination: string | null = null;
   if (user && !authFailed) {
     const access = await supabase.rpc("my_access");
-    if (!access.error) destination = accessDestination(mapAccess(access.data), path);
+    const selected = parseBusinessId(request.cookies.get(BUSINESS_COOKIE)?.value);
+    if (!access.error) destination = accessDestination(mapAccess(access.data), path, selected);
   }
 
   const redirectTo = (pathname: string) => {
@@ -118,7 +121,8 @@ export async function updateSession(request: NextRequest) {
 
   const passwordRoute = path.startsWith("/forgot-password") || path.startsWith("/reset-password");
   if (user && isAuthRoute && !passwordRoute) {
-    return redirectTo(destination && destination.startsWith("/access") ? destination : "/dashboard");
+    const next = destination === "/businesses" || destination?.startsWith("/access") ? destination : "/dashboard";
+    return redirectTo(next);
   }
 
   if (user && destination && (isAppRoute || path.startsWith("/start") || isAccessRoute)) {

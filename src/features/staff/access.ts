@@ -1,7 +1,11 @@
+import { cache } from "react";
+import { cookies } from "next/headers";
 import { getAuthState } from "@/lib/auth/utils";
+import { BUSINESS_COOKIE, parseBusinessId } from "@/features/business/selection";
 import { createServerSupabase } from "@/lib/supabase/server";
 import {
   accessDestination,
+  activeWorkspaces,
   pausedMemberships,
   revokedMemberships,
   type AccessMembership,
@@ -33,7 +37,7 @@ export function mapAccessRows(data: unknown): AccessMembership[] {
   });
 }
 
-export async function loadMyAccess(): Promise<AccessMembership[]> {
+export const loadMyAccess = cache(async function loadMyAccess(): Promise<AccessMembership[]> {
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return [];
@@ -66,13 +70,27 @@ export async function loadMyAccess(): Promise<AccessMembership[]> {
     });
   }
   return rows;
+});
+
+export const readSelectedBusinessId = cache(async function readSelectedBusinessId() {
+  const store = await cookies();
+  return parseBusinessId(store.get(BUSINESS_COOKIE)?.value);
+});
+
+export async function workspaceGate() {
+  const { user, offline } = await getAuthState();
+  if (!user || offline) return { destination: null as string | null, canSwitch: false };
+  const rows = await loadMyAccess();
+  const selected = await readSelectedBusinessId();
+  return {
+    destination: accessDestination(rows, "/dashboard", selected),
+    canSwitch: activeWorkspaces(rows).length > 1,
+  };
 }
 
 export async function blockedDestination() {
-  const { user, offline } = await getAuthState();
-  if (!user || offline) return null;
-  const rows = await loadMyAccess();
-  return accessDestination(rows, "/dashboard");
+  const gate = await workspaceGate();
+  return gate.destination;
 }
 
 export async function canOperateBusiness(businessId: string) {
@@ -107,11 +125,12 @@ export async function refuseInactiveAccess(businessId: string) {
 export async function accessScreenModel(kind: "paused" | "revoked") {
   const { user } = await getAuthState();
   const rows = user ? await loadMyAccess() : [];
+  const selected = user ? await readSelectedBusinessId() : null;
   return {
     userId: user?.id || "",
     paused: pausedMemberships(rows),
     revoked: revokedMemberships(rows),
-    destination: accessDestination(rows, kind === "paused" ? "/access/paused" : "/access/ended"),
+    destination: accessDestination(rows, kind === "paused" ? "/access/paused" : "/access/ended", selected),
     signedIn: Boolean(user),
   };
 }

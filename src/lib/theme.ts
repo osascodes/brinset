@@ -19,6 +19,7 @@ export const APP_PREFIXES = [
   "/close",
   "/features",
   "/access",
+  "/businesses",
 ];
 
 export function isAppPath(pathname: string) {

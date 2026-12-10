@@ -58,7 +58,7 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export default function AppNav({ role = "owner", alertCount = 0 }: { role?: string; alertCount?: number }) {
+export default function AppNav({ role = "owner", alertCount = 0, canSwitch = false }: { role?: string; alertCount?: number; canSwitch?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const more = role === "owner" ? moreOwner : moreStaff;
@@ -96,6 +96,12 @@ export default function AppNav({ role = "owner", alertCount = 0 }: { role?: stri
               </Link>
             );
           })}
+          {canSwitch ? (
+            <Link href="/businesses" className="mt-3 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[#635BFF] hover:bg-[#635BFF]/5">
+              <Store className="h-4 w-4" />
+              Switch business
+            </Link>
+          ) : null}
         </nav>
       </aside>
 
@@ -144,6 +150,15 @@ export default function AppNav({ role = "owner", alertCount = 0 }: { role?: stri
                   </Link>
                 );
               })}
+              {canSwitch ? (
+                <Link href="/businesses" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-2xl px-2 py-3">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#635BFF]/10 text-[#635BFF]">
+                    <Store className="h-4 w-4" />
+                  </span>
+                  <span className="flex-1 text-sm font-medium">Switch business</span>
+                  <ChevronRight className="h-4 w-4 text-zinc-400" />
+                </Link>
+              ) : null}
               {role !== "owner" ? <div className="pt-3"><AppearancePreference /></div> : null}
             </div>
           </div>

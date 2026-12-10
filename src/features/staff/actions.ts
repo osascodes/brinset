@@ -1,11 +1,13 @@
 "use server";
 
+import { cookies, headers } from "next/headers";
 import { randomInt } from "crypto";
-import { headers } from "next/headers";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { BUSINESS_COOKIE, businessCookieOptions } from "@/features/business/selection";
 import { getCurrentBusiness } from "@/features/business/queries";
-import { loadMyAccess } from "@/features/staff/access";
+import { loadMyAccess, readSelectedBusinessId } from "@/features/staff/access";
+import { evaluateInviteAcceptance, inviteAcceptanceMessage } from "@/features/staff/invite";
 import { accessDestination } from "@/features/staff/status";
 import { staffSchema } from "./schema";
 import { sendStaffInviteEmail } from "./email";
@@ -224,8 +226,9 @@ export async function recheckAccessAction() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
   const rows = await loadMyAccess();
-  if (rows.some((row) => row.status === "active")) redirect("/dashboard?restored=1");
-  const dest = accessDestination(rows, "/access/paused");
+  const selected = await readSelectedBusinessId();
+  const dest = accessDestination(rows, "/access/paused", selected);
+  if (dest === "/dashboard") redirect("/dashboard?restored=1");
   if (dest) redirect(dest);
   if (!rows.some((row) => row.status === "paused")) redirect("/start");
   return { status: "paused" as const };
@@ -255,7 +258,7 @@ export async function joinStaffAction(formData: FormData) {
   await supabase.auth.setSession({ access_token: created.session.access_token, refresh_token: created.session.refresh_token });
 
   let joined: string | null = null;
-  const { data: rpcJoined, error } = await supabase.rpc("accept_staff_invite", { p_code: code, p_email: email });
+  const { data: rpcJoined, error } = await supabase.rpc("accept_staff_invite", { p_code: code });
   if (!error && rpcJoined) {
     joined = rpcJoined;
   } else if (error && !/Could not find the function/i.test(error.message) && error.code !== "PGRST202") {
@@ -263,26 +266,38 @@ export async function joinStaffAction(formData: FormData) {
   } else {
     const admin = createAdminSupabase();
     const userId = created.user?.id;
+    const authEmail = created.user?.email || (await supabase.auth.getUser()).data.user?.email;
     if (admin && userId) {
       const { data: invite } = await admin
         .from("staff_members")
-        .select("id, business_id")
+        .select("id, business_id, email, user_id, active, invite_revoked_at, invite_expires_at")
         .eq("invite_code", code)
-        .eq("email", email)
-        .is("user_id", null)
-        .eq("active", true)
-        .is("invite_revoked_at", null)
         .maybeSingle();
-      if (!invite) throw new Error(error?.message || "Could not link this login to the shop");
-      const { data: already } = await admin
-        .from("staff_members")
-        .select("id")
-        .eq("business_id", invite.business_id)
-        .eq("user_id", userId)
-        .is("invite_revoked_at", null)
-        .neq("id", invite.id)
-        .limit(1);
-      if (already && already.length) throw new Error("You already belong to this business. Ask the owner to restore your access.");
+      const { data: already } = invite
+        ? await admin
+          .from("staff_members")
+          .select("id")
+          .eq("business_id", invite.business_id)
+          .eq("user_id", userId)
+          .is("invite_revoked_at", null)
+          .neq("id", invite.id)
+          .limit(1)
+        : { data: [] };
+      const decision = evaluateInviteAcceptance({
+        authenticatedEmail: authEmail,
+        invite: invite
+          ? {
+              email: invite.email,
+              userId: invite.user_id,
+              active: invite.active,
+              revokedAt: invite.invite_revoked_at,
+              expiresAt: invite.invite_expires_at,
+            }
+          : null,
+        alreadyMember: Boolean(already && already.length),
+      });
+      const rejection = inviteAcceptanceMessage(decision);
+      if (rejection || !invite) throw new Error(rejection || "Invite code is not valid.");
       const { data: updated, error: adminError } = await admin
         .from("staff_members")
         .update({ user_id: userId, active: true })
@@ -302,7 +317,15 @@ export async function joinStaffAction(formData: FormData) {
   }
   if (!joined) throw new Error("Could not link this login to the shop");
   revalidatePath("/", "layout");
-  const { data: membership } = await supabase.rpc("current_membership");
-  const row = Array.isArray(membership) ? membership[0] : membership;
-  redirect(`/dashboard?joined=${encodeURIComponent(row?.name || "the shop")}&role=${encodeURIComponent(row?.role || "Sales")}`);
+  const { data: linked } = await supabase
+    .from("staff_members")
+    .select("business_id, role, businesses(name)")
+    .eq("id", joined)
+    .maybeSingle();
+  if (linked?.business_id) {
+    const store = await cookies();
+    store.set(BUSINESS_COOKIE, linked.business_id, businessCookieOptions());
+  }
+  const shop = Array.isArray(linked?.businesses) ? linked.businesses[0] : linked?.businesses;
+  redirect(`/dashboard?joined=${encodeURIComponent(shop?.name || "the shop")}&role=${encodeURIComponent(linked?.role || "Sales")}`);
 }

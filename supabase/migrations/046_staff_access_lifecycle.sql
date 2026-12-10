@@ -3,6 +3,8 @@
 -- Revoked: membership is ended, active = false, invite_revoked_at is set.
 -- Role, user account, and historical sales are not modified.
 -- Rejoining a revoked member requires a new invitation row.
+-- Owning a business does not hide an active staff membership elsewhere.
+-- Accepting an invite uses the authenticated account email, never a client-supplied email.
 -- Safe to rerun.
 
 create table if not exists public.staff_access_events (
@@ -72,7 +74,8 @@ as $$
 $$;
 
 drop function if exists public.current_membership();
-create or replace function public.current_membership()
+drop function if exists public.current_membership(uuid);
+create or replace function public.current_membership(p_business_id uuid default null)
 returns table (
   id uuid,
   name text,
@@ -94,31 +97,35 @@ stable
 security definer
 set search_path = public
 as $$
-  select ranked.id, ranked.name, ranked.phone, ranked.category, ranked.slug, ranked.logo_url,
-         ranked.instagram, ranked.tiktok, ranked.website, ranked.hero_url, ranked.store_headline,
-         ranked.store_description, ranked.address, ranked.role
-  from (
+  with accessible as (
     select b.id, b.name, b.phone, b.category, b.slug, b.logo_url, b.instagram, b.tiktok, b.website,
-           b.hero_url, b.store_headline, b.store_description, b.address, 'owner'::text as role, 0 as sort_key
+           b.hero_url, b.store_headline, b.store_description, b.address, 'owner'::text as role, 0 as kind_rank
     from public.businesses b
     where b.owner_id = auth.uid()
     union all
     select b.id, b.name, b.phone, b.category, b.slug, b.logo_url, b.instagram, b.tiktok, b.website,
-           b.hero_url, b.store_headline, b.store_description, b.address, s.role, 1 as sort_key
+           b.hero_url, b.store_headline, b.store_description, b.address, s.role, 1 as kind_rank
     from public.staff_members s
     join public.businesses b on b.id = s.business_id
     where s.user_id = auth.uid()
       and s.active = true
       and s.invite_revoked_at is null
-      and not exists (
-        select 1 from public.businesses owned where owned.owner_id = auth.uid()
-      )
-  ) ranked
-  order by ranked.sort_key, ranked.name
-  limit 1;
+  ),
+  chosen as (
+    select distinct on (a.id) a.id, a.name, a.phone, a.category, a.slug, a.logo_url, a.instagram, a.tiktok,
+           a.website, a.hero_url, a.store_headline, a.store_description, a.address, a.role
+    from accessible a
+    order by a.id, a.kind_rank
+  )
+  select c.id, c.name, c.phone, c.category, c.slug, c.logo_url, c.instagram, c.tiktok, c.website,
+         c.hero_url, c.store_headline, c.store_description, c.address, c.role
+  from chosen c
+  where (p_business_id is not null and c.id = p_business_id)
+     or (p_business_id is null and (select count(*) from chosen) = 1);
 $$;
 
-grant execute on function public.current_membership() to authenticated;
+revoke all on function public.current_membership(uuid) from public, anon;
+grant execute on function public.current_membership(uuid) to authenticated;
 
 create or replace function public.my_access()
 returns table (
@@ -266,41 +273,68 @@ $$;
 revoke all on function public.set_staff_access(uuid, text) from public, anon;
 grant execute on function public.set_staff_access(uuid, text) to authenticated;
 
-create or replace function public.accept_staff_invite(p_code text, p_email text)
+drop function if exists public.accept_staff_invite(text, text);
+drop function if exists public.accept_staff_invite(text);
+create or replace function public.accept_staff_invite(p_code text)
 returns uuid
 language plpgsql
 security definer
 set search_path = public
 as $$
 declare
-  v_id uuid;
-  v_business_id uuid;
+  v_email text;
+  v_member public.staff_members%rowtype;
+  v_now timestamptz := now();
 begin
   if auth.uid() is null then
     raise exception 'Sign in required';
   end if;
 
-  select id, business_id into v_id, v_business_id
+  select nullif(lower(btrim(u.email)), '')
+    into v_email
+  from auth.users u
+  where u.id = auth.uid();
+
+  if v_email is null then
+    v_email := nullif(lower(btrim(coalesce(auth.jwt() ->> 'email', ''))), '');
+  end if;
+
+  if v_email is null or position('@' in v_email) = 0 then
+    raise exception 'Your account has no email address.';
+  end if;
+
+  select * into v_member
   from public.staff_members
-  where invite_code = upper(p_code)
-    and lower(email) = lower(p_email)
-    and user_id is null
-    and active = true
-    and invite_revoked_at is null
-    and (invite_expires_at is null or invite_expires_at > now())
+  where invite_code = upper(btrim(coalesce(p_code, '')))
   limit 1
   for update;
 
-  if v_id is null then
-    return null;
+  if not found then
+    raise exception 'Invite code is not valid.';
+  end if;
+
+  if nullif(lower(btrim(coalesce(v_member.email, ''))), '') is distinct from v_email then
+    raise exception 'This invitation was sent to a different email address.';
+  end if;
+
+  if v_member.user_id is not null then
+    raise exception 'This invitation has already been used.';
+  end if;
+
+  if v_member.invite_expires_at is not null and v_member.invite_expires_at <= v_now then
+    raise exception 'This invitation has expired.';
+  end if;
+
+  if v_member.active is distinct from true or v_member.invite_revoked_at is not null then
+    raise exception 'This invitation is no longer valid.';
   end if;
 
   if exists (
     select 1 from public.staff_members
-    where business_id = v_business_id
+    where business_id = v_member.business_id
       and user_id = auth.uid()
       and invite_revoked_at is null
-      and id <> v_id
+      and id <> v_member.id
   ) then
     raise exception 'You already belong to this business. Ask the owner to restore your access.';
   end if;
@@ -308,18 +342,23 @@ begin
   update public.staff_members
   set user_id = auth.uid(),
       active = true
-  where id = v_id
+  where id = v_member.id
     and user_id is null
     and active = true
     and invite_revoked_at is null
-  returning id into v_id;
+    and lower(btrim(email)) = v_email
+    and (invite_expires_at is null or invite_expires_at > v_now);
 
-  return v_id;
+  if not found then
+    raise exception 'This invitation is no longer valid.';
+  end if;
+
+  return v_member.id;
 end;
 $$;
 
-revoke all on function public.accept_staff_invite(text, text) from public, anon;
-grant execute on function public.accept_staff_invite(text, text) to authenticated;
+revoke all on function public.accept_staff_invite(text) from public, anon;
+grant execute on function public.accept_staff_invite(text) to authenticated;
 
 drop policy if exists "staff read business sales" on public.sales;
 create policy "staff read business sales"

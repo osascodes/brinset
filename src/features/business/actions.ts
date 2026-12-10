@@ -1,6 +1,11 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { BUSINESS_COOKIE, businessCookieOptions, parseBusinessId } from "@/features/business/selection";
+import { loadMyAccess } from "@/features/staff/access";
+import { activeWorkspaces } from "@/features/staff/status";
+
 import { onboardingSchema } from "./schema";
 import { getCurrentBusiness } from "./queries";
 import { redirect } from "next/navigation";
@@ -58,7 +63,7 @@ export async function createBusinessAction(formData: FormData) {
   }
 
   const trialEnds = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
-  const { error } = await supabase.from("businesses").insert({
+  const { data: created, error } = await supabase.from("businesses").insert({
     owner_id: user.id,
     name: parsed.data.name,
     phone: parsed.data.phone,
@@ -66,14 +71,16 @@ export async function createBusinessAction(formData: FormData) {
     slug: slugify(parsed.data.name),
     plan: "trial",
     trial_ends_at: trialEnds,
-  });
+  }).select("id").single();
 
   if (error?.code === "23505") {
     revalidatePath("/", "layout");
     redirect("/dashboard");
   }
-  if (error) throw new Error(error.message);
+  if (error || !created) throw new Error(error?.message || "Could not create the business");
 
+  const store = await cookies();
+  store.set(BUSINESS_COOKIE, created.id, businessCookieOptions());
   revalidatePath("/", "layout");
   redirect("/dashboard?welcome=1");
 }
@@ -139,4 +146,15 @@ export async function choosePlanAction(formData: FormData) {
   if (error) throw new Error(error.message);
   revalidatePath("/settings");
   revalidatePath("/pricing");
+}
+
+export async function selectBusinessAction(formData: FormData) {
+  const id = parseBusinessId(String(formData.get("businessId") || ""));
+  if (!id) throw new Error("Choose a business.");
+  const chosen = activeWorkspaces(await loadMyAccess()).find((row) => row.businessId === id);
+  if (!chosen) throw new Error("That workspace is not available.");
+  const store = await cookies();
+  store.set(BUSINESS_COOKIE, chosen.businessId, businessCookieOptions());
+  revalidatePath("/", "layout");
+  redirect("/dashboard");
 }
