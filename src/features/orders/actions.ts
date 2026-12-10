@@ -2,6 +2,7 @@
 
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getCurrentBusiness } from "@/features/business/queries";
+import { refuseInactiveAccess } from "@/features/staff/access";
 import { revalidatePath } from "next/cache";
 
 function orderNumber() {
@@ -48,6 +49,8 @@ export async function updateOrderStatusAction(formData: FormData) {
 
   const business = await getCurrentBusiness();
   if (!business) return { error: "Create your business first" };
+  const blocked = await refuseInactiveAccess(business.id);
+  if (blocked) return { error: blocked };
 
   const supabase = await createServerSupabase();
   const { data: order, error: readError } = await supabase

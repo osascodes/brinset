@@ -2,6 +2,7 @@
 
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getCurrentBusiness } from "@/features/business/queries";
+import { refuseInactiveAccess } from "@/features/staff/access";
 import { revalidatePath } from "next/cache";
 
 export async function recordSaleAction(formData: FormData) {
@@ -33,6 +34,8 @@ export async function recordSaleAction(formData: FormData) {
 
     const business = await getCurrentBusiness();
     if (!business) return { error: "Create your business first" };
+    const blocked = await refuseInactiveAccess(business.id);
+    if (blocked) return { error: blocked };
 
     const dueDate = dueMode === "none" ? null : /^\d{4}-\d{2}-\d{2}$/.test(submittedDue) ? submittedDue : null;
     if (dueMode !== "none" && !dueDate) return { error: "Choose a valid due date" };
@@ -142,6 +145,8 @@ export async function voidSaleAction(formData: FormData) {
   if (!reason) return { error: "Add a reason for voiding this sale" };
   const business = await getCurrentBusiness();
   if (!business) return { error: "Create your business first" };
+  const blocked = await refuseInactiveAccess(business.id);
+  if (blocked) return { error: blocked };
   if (business.role !== "owner") return { error: "Only the owner can void a sale" };
 
   const supabase = await createServerSupabase();

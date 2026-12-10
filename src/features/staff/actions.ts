@@ -5,6 +5,8 @@ import { headers } from "next/headers";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { getCurrentBusiness } from "@/features/business/queries";
+import { loadMyAccess } from "@/features/staff/access";
+import { accessDestination } from "@/features/staff/status";
 import { staffSchema } from "./schema";
 import { sendStaffInviteEmail } from "./email";
 import { revalidatePath } from "next/cache";
@@ -30,6 +32,16 @@ export async function createStaffAction(formData: FormData) {
 
   const supabase = await createServerSupabase();
   const email = parsed.data.email.toLowerCase();
+  const { data: linked } = await supabase
+    .from("staff_members")
+    .select("id, active, invite_revoked_at, user_id")
+    .eq("business_id", business.id)
+    .ilike("email", email)
+    .not("user_id", "is", null);
+  const current = (linked ?? []).find((row) => !row.invite_revoked_at);
+  if (current?.active) throw new Error("This person already has access.");
+  if (current) throw new Error("This person's access is paused. Resume their access instead of sending a new invitation.");
+
   const { data: existing } = await supabase
     .from("staff_members")
     .select("id, name, email, role, invite_code, invite_expires_at, invite_revoked_at")
@@ -135,27 +147,88 @@ export async function resendStaffInviteAction(formData: FormData) {
   return { ...invite, ...delivery };
 }
 
-export async function toggleStaffAction(formData: FormData) {
-  const id = String(formData.get("id") || "");
-  const active = String(formData.get("active") || "") === "true";
+const accessMessages = {
+  paused: "Staff access paused.",
+  restored: "Staff access restored.",
+  revoked: "Staff access revoked.",
+} as const;
+
+export async function changeStaffAccessAction(memberId: string, action: "pause" | "resume" | "revoke") {
+  const id = String(memberId || "");
   const business = await getCurrentBusiness();
-  if (!business || business.role !== "owner" || !id) throw new Error("Missing staff");
+  if (!business || business.role !== "owner" || !id) return { ok: false as const, message: "Only the owner can change staff access." };
 
   const supabase = await createServerSupabase();
-  const nextActive = !active;
+  const { data, error } = await supabase.rpc("set_staff_access", { p_member_id: id, p_action: action });
+  if (!error && data) {
+    revalidatePath("/staff");
+    revalidatePath("/activity");
+    const key = String(data) as keyof typeof accessMessages;
+    return { ok: true as const, message: accessMessages[key] || "Staff access updated." };
+  }
+
+  const missing = error?.code === "PGRST202" || /set_staff_access/i.test(error?.message || "");
+  if (!missing) return { ok: false as const, message: error?.message || "Could not update staff access." };
+
   const { data: member, error: readError } = await supabase
     .from("staff_members")
-    .select("user_id")
+    .select("id, name, user_id, active, invite_revoked_at, role")
     .eq("id", id)
     .eq("business_id", business.id)
     .maybeSingle();
-  if (readError || !member) throw new Error("Missing staff");
-  const patch = member.user_id
-    ? { active: nextActive }
-    : { active: nextActive, invite_revoked_at: nextActive ? null : new Date().toISOString() };
-  const { error } = await supabase.from("staff_members").update(patch).eq("id", id).eq("business_id", business.id);
-  if (error) throw new Error(error.message);
+  if (readError || !member) return { ok: false as const, message: "Staff member not found." };
+
+  let event: keyof typeof accessMessages;
+  let patch: { active: boolean; invite_revoked_at?: string | null };
+  if (action === "pause") {
+    if (!member.user_id || member.invite_revoked_at || !member.active) return { ok: false as const, message: "This staff member cannot be paused." };
+    patch = { active: false };
+    event = "paused";
+  } else if (action === "resume") {
+    if (!member.user_id || member.invite_revoked_at || member.active) return { ok: false as const, message: "Revoked access cannot be restored. Send a new invitation." };
+    patch = { active: true };
+    event = "restored";
+  } else {
+    if (member.invite_revoked_at) return { ok: false as const, message: "Access is already revoked." };
+    patch = { active: false, invite_revoked_at: new Date().toISOString() };
+    event = "revoked";
+  }
+
+  const { error: updateError } = await supabase.from("staff_members").update(patch).eq("id", id).eq("business_id", business.id);
+  if (updateError) return { ok: false as const, message: updateError.message };
+
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error: eventError } = await supabase.from("staff_access_events").insert({
+    business_id: business.id,
+    staff_member_id: id,
+    staff_name: member.name,
+    action: event,
+    actor_id: user?.id,
+  });
+  if (eventError) {
+    await supabase.from("staff_members").update({
+      active: member.active,
+      invite_revoked_at: member.invite_revoked_at,
+    }).eq("id", id).eq("business_id", business.id);
+    const ready = /staff_access_events/i.test(eventError.message);
+    return { ok: false as const, message: ready ? "Apply the staff access migration, then try again." : eventError.message };
+  }
+
   revalidatePath("/staff");
+  revalidatePath("/activity");
+  return { ok: true as const, message: accessMessages[event] };
+}
+
+export async function recheckAccessAction() {
+  const supabase = await createServerSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const rows = await loadMyAccess();
+  if (rows.some((row) => row.status === "active")) redirect("/dashboard?restored=1");
+  const dest = accessDestination(rows, "/access/paused");
+  if (dest) redirect(dest);
+  if (!rows.some((row) => row.status === "paused")) redirect("/start");
+  return { status: "paused" as const };
 }
 
 export async function joinStaffAction(formData: FormData) {
@@ -185,16 +258,35 @@ export async function joinStaffAction(formData: FormData) {
   const { data: rpcJoined, error } = await supabase.rpc("accept_staff_invite", { p_code: code, p_email: email });
   if (!error && rpcJoined) {
     joined = rpcJoined;
+  } else if (error && !/Could not find the function/i.test(error.message) && error.code !== "PGRST202") {
+    throw new Error(error.message);
   } else {
-    // Fallback: link with admin client if the session-based RPC did not attach user_id
     const admin = createAdminSupabase();
     const userId = created.user?.id;
     if (admin && userId) {
+      const { data: invite } = await admin
+        .from("staff_members")
+        .select("id, business_id")
+        .eq("invite_code", code)
+        .eq("email", email)
+        .is("user_id", null)
+        .eq("active", true)
+        .is("invite_revoked_at", null)
+        .maybeSingle();
+      if (!invite) throw new Error(error?.message || "Could not link this login to the shop");
+      const { data: already } = await admin
+        .from("staff_members")
+        .select("id")
+        .eq("business_id", invite.business_id)
+        .eq("user_id", userId)
+        .is("invite_revoked_at", null)
+        .neq("id", invite.id)
+        .limit(1);
+      if (already && already.length) throw new Error("You already belong to this business. Ask the owner to restore your access.");
       const { data: updated, error: adminError } = await admin
         .from("staff_members")
         .update({ user_id: userId, active: true })
-        .eq("invite_code", code)
-        .eq("email", email)
+        .eq("id", invite.id)
         .is("user_id", null)
         .eq("active", true)
         .is("invite_revoked_at", null)

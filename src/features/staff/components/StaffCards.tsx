@@ -1,12 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { resendStaffInviteAction, toggleStaffAction } from "@/features/staff/actions";
-import { Button } from "@/components/ui/button";
+import { useRouter } from "next/navigation";
+import { changeStaffAccessAction, resendStaffInviteAction } from "@/features/staff/actions";
+import { staffActions, staffMembershipStatus, type RosterStatus } from "@/features/staff/status";
+import { toast } from "@/components/Toast";
+import AccessDialog from "./AccessDialog";
 
-type Member = {
+export type StaffMember = {
   id: string;
   name: string;
+  phone: string | null;
   email: string | null;
   role: string;
   active: boolean;
@@ -16,69 +20,166 @@ type Member = {
   invite_revoked_at: string | null;
 };
 
-function statusOf(member: Member) {
-  if (member.user_id) return member.active ? "Active" : "Paused";
-  if (member.invite_revoked_at || !member.active) return "Revoked";
-  return "Pending";
+const pill: Record<RosterStatus, string> = {
+  active: "bg-emerald-50 text-emerald-800 dark:bg-[#10241a] dark:text-[#6ee7b7]",
+  paused: "bg-amber-50 text-amber-900 dark:bg-[#2a1d08] dark:text-[#f5c16c]",
+  revoked: "bg-rose-50 text-rose-800 dark:bg-[#2a1216] dark:text-[#fda4af]",
+  pending: "bg-[#635BFF]/10 text-[#635BFF]",
+  expired: "bg-zinc-100 text-zinc-600",
+};
+
+const dot: Record<RosterStatus, string> = {
+  active: "bg-emerald-500",
+  paused: "bg-amber-500",
+  revoked: "bg-rose-500",
+  pending: "bg-[#635BFF]",
+  expired: "bg-zinc-400",
+};
+
+const label: Record<RosterStatus, string> = {
+  active: "Active",
+  paused: "Paused",
+  revoked: "Revoked",
+  pending: "Pending",
+  expired: "Expired",
+};
+
+function expiry(value: string | null) {
+  if (!value) return "in 14 days";
+  return new Date(value).toLocaleDateString("en-NG", { day: "numeric", month: "short", timeZone: "Africa/Lagos" });
 }
 
-export default function StaffCards({ members, emailConfigured }: { members: Member[]; emailConfigured: boolean }) {
+const quietButton = "inline-flex h-11 w-full items-center justify-center rounded-xl border border-zinc-300 bg-white px-3.5 text-sm font-semibold text-zinc-800 disabled:opacity-50 sm:h-10 sm:w-auto";
+const primaryButton = "inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#635BFF] px-3.5 text-sm font-semibold text-white hover:bg-[#5146ff] disabled:opacity-50 sm:h-10 sm:w-auto";
+const dangerButton = "inline-flex h-11 w-full items-center justify-center rounded-xl border border-rose-200 px-3.5 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50 sm:h-10 sm:w-auto dark:border-rose-900/60 dark:text-rose-300 dark:hover:bg-rose-950/40";
+
+export default function StaffCards({
+  members,
+  emailConfigured,
+  onInviteAgain,
+}: {
+  members: StaffMember[];
+  emailConfigured: boolean;
+  onInviteAgain: (member: StaffMember) => void;
+}) {
+  const router = useRouter();
   const [copied, setCopied] = useState("");
   const [message, setMessage] = useState("");
-  const pendingMembers = members.filter((member) => statusOf(member) === "Pending");
-  const joinedMembers = members.filter((member) => statusOf(member) !== "Pending");
+  const [pendingId, setPendingId] = useState("");
+  const [confirm, setConfirm] = useState<{ member: StaffMember; action: "pause" | "resume" | "revoke" } | null>(null);
 
-  function renderMember(member: Member) {
-    const status = statusOf(member);
-    const pending = status === "Pending";
+  const invites = members.filter((member) => !member.user_id);
+  const team = members.filter((member) => member.user_id);
+
+  async function commit(member: StaffMember, action: "pause" | "resume" | "revoke") {
+    if (pendingId) return;
+    setPendingId(member.id);
+    const result = await changeStaffAccessAction(member.id, action);
+    setPendingId("");
+    if (!result.ok) {
+      toast(result.message, "error");
+      return;
+    }
+    setConfirm(null);
+    toast(result.message);
+    router.refresh();
+  }
+
+  function renderMember(member: StaffMember) {
+    const status = staffMembershipStatus(member);
+    const actions = staffActions(status, Boolean(member.user_id));
+    const initial = member.name.slice(0, 1).toUpperCase();
+    const busy = pendingId === member.id;
     return (
-      <div key={member.id} className="rounded-2xl border border-zinc-200 bg-white p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="font-semibold text-zinc-950">{member.name}</h2>
-            <p className="mt-1 text-sm text-zinc-500">{member.email}</p>
-            <p className="mt-1 text-sm text-zinc-700">{member.role} · {status}</p>
-            {pending ? (
-              <>
-                <p className="mt-2 text-sm font-medium text-zinc-950">Code: {member.invite_code}</p>
-                <p className="mt-1 text-xs text-zinc-500">Expires {member.invite_expires_at ? new Date(member.invite_expires_at).toLocaleDateString("en-NG", { day: "numeric", month: "short", timeZone: "Africa/Lagos" }) : "in 14 days"}</p>
-              </>
-            ) : null}
+      <article key={member.id} className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#635BFF]/10 text-sm font-semibold text-[#635BFF]">{initial}</span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="truncate text-[15px] font-semibold tracking-tight text-zinc-950">{member.name}</h3>
+                <p className="mt-0.5 truncate text-sm text-zinc-500">{member.email || "No email"}</p>
+              </div>
+              <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${pill[status]}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${dot[status]}`} aria-hidden="true" />
+                {label[status]}
+              </span>
+            </div>
+            <p className="mt-2 text-sm text-zinc-600">{member.role}</p>
           </div>
-          <span className={`rounded-full px-2 py-1 text-xs font-medium ${status === "Active" ? "bg-emerald-50 text-emerald-700" : status === "Pending" ? "bg-amber-50 text-amber-700" : "bg-zinc-100 text-zinc-600"}`}>{status}</span>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {pending ? (
+
+        {status === "pending" || status === "expired" ? (
+          <div className="mt-4 rounded-xl bg-zinc-50 px-3.5 py-3">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Invite code</p>
+            <p className="mt-1.5 font-mono text-[15px] font-semibold tracking-[0.18em] text-zinc-950">{member.invite_code}</p>
+            <p className="mt-1 text-xs text-zinc-500">{status === "expired" ? "This invitation has expired." : `Expires ${expiry(member.invite_expires_at)}`}</p>
+          </div>
+        ) : null}
+        {status === "paused" ? (
+          <p className="mt-4 border-l-2 border-amber-400 pl-3 text-sm leading-5 text-zinc-600">Access is suspended. Their role and sales history stay as they are.</p>
+        ) : null}
+        {status === "revoked" && member.user_id ? (
+          <p className="mt-4 border-l-2 border-rose-300 pl-3 text-sm leading-5 text-zinc-600">Access has ended. Invite them again if they should rejoin. Past records stay.</p>
+        ) : null}
+
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          {status === "pending" ? (
             <>
-              <Button type="button" variant="outline" className="h-9" onClick={() => { navigator.clipboard.writeText(member.invite_code || ""); setCopied(member.id); }}>
+              <button type="button" className={quietButton} onClick={() => { navigator.clipboard.writeText(member.invite_code || ""); setCopied(member.id); }}>
                 {copied === member.id ? "Copied" : "Copy code"}
-              </Button>
+              </button>
               {emailConfigured ? (
-                <form action={async (formData) => {
+                <form className="sm:w-auto" action={async (formData) => {
                   const result = await resendStaffInviteAction(formData);
                   setMessage(result.emailSent ? "Invitation email sent." : result.emailError || "Email was not sent.");
                 }}>
                   <input type="hidden" name="id" value={member.id} />
-                  <Button type="submit" variant="outline" className="h-9">Retry email</Button>
+                  <button type="submit" className={quietButton}>Resend email</button>
                 </form>
-              ) : <p className="text-xs text-zinc-500">Email delivery is not configured. Share the code manually.</p>}
+              ) : null}
             </>
           ) : null}
-          <form action={toggleStaffAction}>
-            <input type="hidden" name="id" value={member.id} />
-            <input type="hidden" name="active" value={String(member.active)} />
-            <Button type="submit" variant="outline" className="h-9">{pending ? "Revoke" : member.active ? "Pause" : "Activate"}</Button>
-          </form>
+          {actions.resume ? <button type="button" className={primaryButton} disabled={busy} onClick={() => setConfirm({ member, action: "resume" })}>Resume access</button> : null}
+          {actions.pause ? <button type="button" className={quietButton} disabled={busy} onClick={() => setConfirm({ member, action: "pause" })}>Pause access</button> : null}
+          {actions.revoke ? <button type="button" className={dangerButton} disabled={busy} onClick={() => setConfirm({ member, action: "revoke" })}>Revoke access</button> : null}
+          {actions.inviteAgain ? <button type="button" className={quietButton} onClick={() => onInviteAgain(member)}>Invite again</button> : null}
         </div>
-      </div>
+      </article>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {pendingMembers.length ? <section className="space-y-3"><h2 className="text-sm font-semibold text-zinc-500">Pending invitations</h2>{pendingMembers.map(renderMember)}</section> : null}
-      {joinedMembers.length ? <section className="space-y-3"><h2 className="text-sm font-semibold text-zinc-500">Staff</h2>{joinedMembers.map(renderMember)}</section> : null}
-      {message ? <p className="text-xs text-zinc-500">{message}</p> : null}
+    <div className="space-y-8">
+      {invites.length ? (
+        <section className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-sm font-semibold text-zinc-950">Invitations</h2>
+            <span className="text-xs tabular-nums text-zinc-400">{invites.length}</span>
+          </div>
+          {invites.map(renderMember)}
+        </section>
+      ) : null}
+      {team.length ? (
+        <section className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-sm font-semibold text-zinc-950">Team</h2>
+            <span className="text-xs tabular-nums text-zinc-400">{team.length}</span>
+          </div>
+          {team.map(renderMember)}
+        </section>
+      ) : null}
+      {!emailConfigured && invites.length ? <p className="text-xs leading-5 text-zinc-500">Email delivery is not configured. Share the invite code directly.</p> : null}
+      {message ? <p className="text-sm text-zinc-600">{message}</p> : null}
+      {confirm ? (
+        <AccessDialog
+          kind={confirm.action}
+          name={confirm.member.name}
+          pending={pendingId === confirm.member.id}
+          onCancel={() => { if (!pendingId) setConfirm(null); }}
+          onConfirm={() => void commit(confirm.member, confirm.action)}
+        />
+      ) : null}
     </div>
   );
 }

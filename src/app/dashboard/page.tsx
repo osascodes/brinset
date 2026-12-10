@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import LiveRefresh from "@/components/LiveRefresh";
 import SavedHome from "@/features/dashboard/components/SavedHome";
 import JoinSuccessModal from "@/features/dashboard/components/JoinSuccessModal";
+import RestoredNotice from "@/features/dashboard/components/RestoredNotice";
 import { MerchantWelcomeModal } from "@/features/dashboard/components/MerchantWelcome";
 import { getAlertCount } from "@/features/notifications/queries";
 import { lagosDateKey, resolveDayKey } from "@/lib/dates";
@@ -19,7 +20,7 @@ function money(value: number) {
   return `₦${amount.toLocaleString()}`;
 }
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ date?: string; joined?: string; role?: string; welcome?: string }> }) {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ date?: string; joined?: string; role?: string; welcome?: string; restored?: string }> }) {
   const params = await searchParams;
   const dateValue = resolveDayKey(params.date);
   const isToday = dateValue === lagosDateKey(new Date());
@@ -135,6 +136,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   return (
     <>
     <LiveRefresh />
+    <RestoredNotice show={params.restored === "1"} />
     {params.joined && business.role !== "owner" && params.joined === business.name ? <JoinSuccessModal shop={business.name} role={params.role || business.role || "Sales"} /> : null}
     {params.welcome === "1" && business.role === "owner" && !welcomeSeen ? <MerchantWelcomeModal shop={business.name} /> : null}
     <SavedHome

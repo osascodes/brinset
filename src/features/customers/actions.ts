@@ -2,6 +2,7 @@
 
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getCurrentBusiness } from "@/features/business/queries";
+import { refuseInactiveAccess } from "@/features/staff/access";
 import { customerSchema } from "./schema";
 import { revalidatePath } from "next/cache";
 
@@ -14,6 +15,8 @@ export async function createCustomerAction(formData: FormData) {
 
   const business = await getCurrentBusiness();
   if (!business) throw new Error("Create your business first");
+  const blocked = await refuseInactiveAccess(business.id);
+  if (blocked) throw new Error(blocked);
 
   const supabase = await createServerSupabase();
   const { error } = await supabase.from("customers").insert({

@@ -2,15 +2,23 @@
 
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getCurrentBusiness } from "@/features/business/queries";
+import { refuseInactiveAccess } from "@/features/staff/access";
 import { revalidatePath } from "next/cache";
+
+async function operableBusiness() {
+  const business = await getCurrentBusiness();
+  if (!business) throw new Error("Create your business first");
+  const blocked = await refuseInactiveAccess(business.id);
+  if (blocked) throw new Error(blocked);
+  return business;
+}
 
 export async function createCustomerAction(formData: FormData) {
   const name = String(formData.get("name") || "").trim();
   const phone = String(formData.get("phone") || "").trim();
   if (name.length < 2) throw new Error("Customer name is required");
 
-  const business = await getCurrentBusiness();
-  if (!business) throw new Error("Create your business first");
+  const business = await operableBusiness();
 
   const supabase = await createServerSupabase();
   const { data: existing } = await supabase
@@ -43,8 +51,7 @@ export async function createDebtAction(formData: FormData) {
   if (!customerId) throw new Error("Pick a customer");
   if (amount <= 0) throw new Error("Amount must be greater than 0");
 
-  const business = await getCurrentBusiness();
-  if (!business) throw new Error("Create your business first");
+  const business = await operableBusiness();
 
   const supabase = await createServerSupabase();
   const { error } = await supabase.from("debts").insert({
@@ -64,8 +71,7 @@ export async function recordPaymentAction(formData: FormData) {
   if (!debtId) throw new Error("Missing debt");
   if (payment <= 0) throw new Error("Payment must be greater than 0");
 
-  const business = await getCurrentBusiness();
-  if (!business) throw new Error("Create your business first");
+  const business = await operableBusiness();
 
   const supabase = await createServerSupabase();
   const { data: debt, error: readError } = await supabase

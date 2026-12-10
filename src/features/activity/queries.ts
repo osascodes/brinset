@@ -44,7 +44,7 @@ export async function getActivity() {
     .order("created_at", { ascending: false })
     .limit(80);
 
-  const [{ data: sales }, { data: expenses }, { data: orders }, { data: debts }, paymentsResult, { data: products }, { data: customers }, { data: staff }] = await Promise.all([
+  const [{ data: sales }, { data: expenses }, { data: orders }, { data: debts }, paymentsResult, { data: products }, { data: customers }, { data: staff }, accessEventsResult] = await Promise.all([
     salesQuery,
     isOwner
       ? supabase.from("expenses").select("id, title, amount, created_at").eq("business_id", business.id).order("created_at", { ascending: false }).limit(40)
@@ -59,6 +59,9 @@ export async function getActivity() {
     isOwner
       ? supabase.from("staff_members").select("id, name, role, user_id, created_at").eq("business_id", business.id).order("created_at", { ascending: false }).limit(20)
       : Promise.resolve({ data: [] }),
+    isOwner
+      ? supabase.from("staff_access_events").select("id, staff_name, action, actor_id, created_at").eq("business_id", business.id).order("created_at", { ascending: false }).limit(40)
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   const payments = paymentsResult.error ? [] : paymentsResult.data ?? [];
@@ -208,6 +211,22 @@ export async function getActivity() {
       amount: null,
       createdAt: member.created_at,
       actor: null,
+    });
+  }
+  const accessEvents = accessEventsResult && "error" in accessEventsResult && accessEventsResult.error ? [] : accessEventsResult?.data ?? [];
+  const accessTitle = { paused: "Staff access paused", restored: "Staff access restored", revoked: "Staff access revoked" } as const;
+  for (const event of accessEvents) {
+    const action = event.action as keyof typeof accessTitle;
+    if (!accessTitle[action]) continue;
+    items.push({
+      id: `access-${event.id}`,
+      type: "staff",
+      title: accessTitle[action],
+      detail: event.staff_name,
+      customer: null,
+      amount: null,
+      createdAt: event.created_at,
+      actor: actorName(event.actor_id),
     });
   }
 

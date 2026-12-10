@@ -1,0 +1,117 @@
+import { getAuthState } from "@/lib/auth/utils";
+import { createServerSupabase } from "@/lib/supabase/server";
+import {
+  accessDestination,
+  pausedMemberships,
+  revokedMemberships,
+  type AccessMembership,
+  type LiveStatus,
+  type MembershipKind,
+} from "./status";
+
+function asRows(data: unknown) {
+  if (Array.isArray(data)) return data;
+  return data ? [data] : [];
+}
+
+export function mapAccessRows(data: unknown): AccessMembership[] {
+  return asRows(data).flatMap((row) => {
+    if (!row || typeof row !== "object") return [];
+    const record = row as Record<string, unknown>;
+    const status = record.status;
+    const kind = record.kind;
+    if (status !== "active" && status !== "paused" && status !== "revoked") return [];
+    if (kind !== "owner" && kind !== "staff") return [];
+    if (typeof record.business_id !== "string") return [];
+    return [{
+      businessId: record.business_id,
+      businessName: typeof record.business_name === "string" && record.business_name ? record.business_name : "your business",
+      role: typeof record.role === "string" ? record.role : kind,
+      kind,
+      status,
+    } satisfies AccessMembership];
+  });
+}
+
+export async function loadMyAccess(): Promise<AccessMembership[]> {
+  const supabase = await createServerSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return [];
+
+  const rpc = await supabase.rpc("my_access");
+  if (!rpc.error) return mapAccessRows(rpc.data);
+
+  const [{ data: owned }, { data: staff }] = await Promise.all([
+    supabase.from("businesses").select("id, name").eq("owner_id", user.id),
+    supabase.from("staff_members").select("business_id, role, active, invite_revoked_at, businesses(name)").eq("user_id", user.id),
+  ]);
+
+  const rows: AccessMembership[] = (owned ?? []).map((shop) => ({
+    businessId: shop.id,
+    businessName: shop.name || "your business",
+    role: "owner",
+    kind: "owner" as MembershipKind,
+    status: "active" as LiveStatus,
+  }));
+
+  for (const member of staff ?? []) {
+    const shop = Array.isArray(member.businesses) ? member.businesses[0] : member.businesses;
+    const status: LiveStatus = member.invite_revoked_at ? "revoked" : member.active ? "active" : "paused";
+    rows.push({
+      businessId: member.business_id,
+      businessName: shop?.name || "your business",
+      role: member.role || "staff",
+      kind: "staff",
+      status,
+    });
+  }
+  return rows;
+}
+
+export async function blockedDestination() {
+  const { user, offline } = await getAuthState();
+  if (!user || offline) return null;
+  const rows = await loadMyAccess();
+  return accessDestination(rows, "/dashboard");
+}
+
+export async function canOperateBusiness(businessId: string) {
+  const supabase = await createServerSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return false;
+
+  const { data: owned, error: ownedError } = await supabase
+    .from("businesses")
+    .select("id")
+    .eq("id", businessId)
+    .eq("owner_id", user.id)
+    .maybeSingle();
+  if (ownedError) return false;
+  if (owned) return true;
+
+  const { data: memberships, error } = await supabase
+    .from("staff_members")
+    .select("active, invite_revoked_at")
+    .eq("business_id", businessId)
+    .eq("user_id", user.id);
+  if (error) return false;
+  return (memberships ?? []).some((row) => row.active && !row.invite_revoked_at);
+}
+
+export async function refuseInactiveAccess(businessId: string) {
+  const allowed = await canOperateBusiness(businessId);
+  if (!allowed) return "Your access to this business is not active";
+  return null;
+}
+
+export async function accessScreenModel(kind: "paused" | "revoked") {
+  const { user } = await getAuthState();
+  const rows = user ? await loadMyAccess() : [];
+  return {
+    userId: user?.id || "",
+    paused: pausedMemberships(rows),
+    revoked: revokedMemberships(rows),
+    destination: accessDestination(rows, kind === "paused" ? "/access/paused" : "/access/ended"),
+    signedIn: Boolean(user),
+  };
+}

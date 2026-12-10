@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { accessDestination, type AccessMembership } from "@/features/staff/status";
 
 const appPrefixes = [
   "/dashboard",
@@ -15,7 +16,30 @@ const appPrefixes = [
   "/staff",
   "/notifications",
   "/settings",
+  "/account",
+  "/close",
+  "/features",
 ];
+
+function mapAccess(data: unknown): AccessMembership[] {
+  const rows = Array.isArray(data) ? data : data ? [data] : [];
+  return rows.flatMap((row) => {
+    if (!row || typeof row !== "object") return [];
+    const record = row as Record<string, unknown>;
+    const status = record.status;
+    const kind = record.kind;
+    if (status !== "active" && status !== "paused" && status !== "revoked") return [];
+    if (kind !== "owner" && kind !== "staff") return [];
+    if (typeof record.business_id !== "string") return [];
+    return [{
+      businessId: record.business_id,
+      businessName: typeof record.business_name === "string" && record.business_name ? record.business_name : "your business",
+      role: typeof record.role === "string" ? record.role : kind,
+      kind,
+      status,
+    }];
+  });
+}
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({
@@ -65,20 +89,40 @@ export async function updateSession(request: NextRequest) {
     path.startsWith("/register") ||
     path.startsWith("/forgot-password") ||
     path.startsWith("/reset-password");
-  const isAppRoute = appPrefixes.some((prefix) => path.startsWith(prefix));
+  const isAppRoute = appPrefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+  const isAccessRoute = path.startsWith("/access");
 
-  // Offline or Supabase unreachable should not kick out a signed-in user.
-  if (!user && isAppRoute && !(authFailed && hasSession)) {
+  if (!user && (isAppRoute || isAccessRoute) && !(authFailed && hasSession)) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     return NextResponse.redirect(redirectUrl);
   }
 
+  let destination: string | null = null;
+  if (user && !authFailed) {
+    const access = await supabase.rpc("my_access");
+    if (!access.error) destination = accessDestination(mapAccess(access.data), path);
+  }
+
+  const redirectTo = (pathname: string) => {
+    if (pathname === path) return response;
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = pathname;
+    redirectUrl.search = pathname === "/dashboard" && path.startsWith("/access") ? "?restored=1" : "";
+    const redirectResponse = NextResponse.redirect(redirectUrl);
+    response.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie);
+    });
+    return redirectResponse;
+  };
+
   const passwordRoute = path.startsWith("/forgot-password") || path.startsWith("/reset-password");
   if (user && isAuthRoute && !passwordRoute) {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/dashboard";
-    return NextResponse.redirect(redirectUrl);
+    return redirectTo(destination && destination.startsWith("/access") ? destination : "/dashboard");
+  }
+
+  if (user && destination && (isAppRoute || path.startsWith("/start") || isAccessRoute)) {
+    return redirectTo(destination);
   }
 
   return response;

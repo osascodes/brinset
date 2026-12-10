@@ -2,6 +2,7 @@
 
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getCurrentBusiness } from "@/features/business/queries";
+import { refuseInactiveAccess } from "@/features/staff/access";
 import { productSchema } from "./schema";
 import { revalidatePath } from "next/cache";
 
@@ -31,6 +32,8 @@ export async function createProductAction(formData: FormData) {
 
   const business = await getCurrentBusiness();
   if (!business) throw new Error("Create your business first");
+  const blocked = await refuseInactiveAccess(business.id);
+  if (blocked) throw new Error(blocked);
   if (business.role !== "owner") throw new Error("Only the owner can change products");
 
   const supabase = await createServerSupabase();
@@ -72,6 +75,8 @@ export async function updateProductAction(formData: FormData) {
 
   const business = await getCurrentBusiness();
   if (!business) throw new Error("Create your business first");
+  const blocked = await refuseInactiveAccess(business.id);
+  if (blocked) throw new Error(blocked);
   if (business.role !== "owner") throw new Error("Only the owner can change products");
 
   const supabase = await createServerSupabase();
@@ -105,6 +110,8 @@ export async function deleteProductAction(formData: FormData) {
   const id = String(formData.get("id") || "");
   const business = await getCurrentBusiness();
   if (!business || !id) throw new Error("Missing product");
+  const blocked = await refuseInactiveAccess(business.id);
+  if (blocked) throw new Error(blocked);
   if (business.role !== "owner") throw new Error("Only the owner can change products");
 
   const supabase = await createServerSupabase();

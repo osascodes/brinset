@@ -1,0 +1,360 @@
+-- Staff access lifecycle.
+-- Paused: membership remains, active = false, invite_revoked_at is null.
+-- Revoked: membership is ended, active = false, invite_revoked_at is set.
+-- Role, user account, and historical sales are not modified.
+-- Rejoining a revoked member requires a new invitation row.
+-- Safe to rerun.
+
+create table if not exists public.staff_access_events (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  staff_member_id uuid references public.staff_members(id) on delete set null,
+  staff_name text not null,
+  action text not null check (action in ('paused', 'restored', 'revoked')),
+  actor_id uuid not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists staff_access_events_business_idx
+  on public.staff_access_events (business_id, created_at desc);
+
+alter table public.staff_access_events enable row level security;
+
+drop policy if exists "owners read staff access events" on public.staff_access_events;
+create policy "owners read staff access events"
+  on public.staff_access_events for select
+  using (
+    exists (
+      select 1 from public.businesses b
+      where b.id = staff_access_events.business_id
+        and b.owner_id = auth.uid()
+    )
+  );
+
+revoke all on table public.staff_access_events from public, anon;
+grant select on table public.staff_access_events to authenticated;
+
+create or replace function public.is_business_member(p_business_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    exists (
+      select 1 from public.businesses b
+      where b.id = p_business_id and b.owner_id = auth.uid()
+    )
+    or exists (
+      select 1 from public.staff_members s
+      where s.business_id = p_business_id
+        and s.user_id = auth.uid()
+        and s.active = true
+        and s.invite_revoked_at is null
+    );
+$$;
+
+create or replace function public.staff_can_view_business(p_business_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.staff_members s
+    where s.business_id = p_business_id
+      and s.user_id = auth.uid()
+      and s.active = true
+      and s.invite_revoked_at is null
+  );
+$$;
+
+drop function if exists public.current_membership();
+create or replace function public.current_membership()
+returns table (
+  id uuid,
+  name text,
+  phone text,
+  category text,
+  slug text,
+  logo_url text,
+  instagram text,
+  tiktok text,
+  website text,
+  hero_url text,
+  store_headline text,
+  store_description text,
+  address text,
+  role text
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select ranked.id, ranked.name, ranked.phone, ranked.category, ranked.slug, ranked.logo_url,
+         ranked.instagram, ranked.tiktok, ranked.website, ranked.hero_url, ranked.store_headline,
+         ranked.store_description, ranked.address, ranked.role
+  from (
+    select b.id, b.name, b.phone, b.category, b.slug, b.logo_url, b.instagram, b.tiktok, b.website,
+           b.hero_url, b.store_headline, b.store_description, b.address, 'owner'::text as role, 0 as sort_key
+    from public.businesses b
+    where b.owner_id = auth.uid()
+    union all
+    select b.id, b.name, b.phone, b.category, b.slug, b.logo_url, b.instagram, b.tiktok, b.website,
+           b.hero_url, b.store_headline, b.store_description, b.address, s.role, 1 as sort_key
+    from public.staff_members s
+    join public.businesses b on b.id = s.business_id
+    where s.user_id = auth.uid()
+      and s.active = true
+      and s.invite_revoked_at is null
+      and not exists (
+        select 1 from public.businesses owned where owned.owner_id = auth.uid()
+      )
+  ) ranked
+  order by ranked.sort_key, ranked.name
+  limit 1;
+$$;
+
+grant execute on function public.current_membership() to authenticated;
+
+create or replace function public.my_access()
+returns table (
+  business_id uuid,
+  business_name text,
+  role text,
+  kind text,
+  status text
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select b.id, b.name, 'owner'::text, 'owner'::text, 'active'::text
+  from public.businesses b
+  where b.owner_id = auth.uid()
+  union all
+  select b.id, b.name, s.role, 'staff'::text,
+    case
+      when s.invite_revoked_at is not null then 'revoked'
+      when s.active then 'active'
+      else 'paused'
+    end
+  from public.staff_members s
+  join public.businesses b on b.id = s.business_id
+  where s.user_id = auth.uid();
+$$;
+
+revoke all on function public.my_access() from public, anon;
+grant execute on function public.my_access() to authenticated;
+
+create or replace function public.prevent_revoked_staff_reactivation()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if old.user_id is not null and old.invite_revoked_at is not null then
+    if new.active is true or new.invite_revoked_at is null then
+      raise exception 'Revoked staff access cannot be restored. Send a new invitation.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists staff_revoked_lock on public.staff_members;
+create trigger staff_revoked_lock
+  before update on public.staff_members
+  for each row
+  execute function public.prevent_revoked_staff_reactivation();
+
+create or replace function public.set_staff_access(p_member_id uuid, p_action text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_member public.staff_members%rowtype;
+  v_owner uuid;
+  v_event text;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in required';
+  end if;
+  if p_action not in ('pause', 'resume', 'revoke') then
+    raise exception 'Invalid action';
+  end if;
+
+  select * into v_member
+  from public.staff_members
+  where id = p_member_id
+  for update;
+
+  if not found then
+    raise exception 'Staff member not found';
+  end if;
+
+  select owner_id into v_owner
+  from public.businesses
+  where id = v_member.business_id;
+
+  if v_owner is distinct from auth.uid() then
+    raise exception 'Only the owner can change staff access';
+  end if;
+
+  if p_action = 'pause' then
+    if v_member.user_id is null then
+      raise exception 'This invitation has not been accepted';
+    end if;
+    if v_member.invite_revoked_at is not null then
+      raise exception 'Revoked access cannot be paused';
+    end if;
+    if v_member.active is not true then
+      raise exception 'This staff member is not active';
+    end if;
+    update public.staff_members
+    set active = false
+    where id = v_member.id;
+    v_event := 'paused';
+  elsif p_action = 'resume' then
+    if v_member.user_id is null then
+      raise exception 'This invitation has not been accepted';
+    end if;
+    if v_member.invite_revoked_at is not null then
+      raise exception 'Revoked access cannot be restored. Send a new invitation.';
+    end if;
+    if v_member.active is true then
+      raise exception 'This staff member is already active';
+    end if;
+    if exists (
+      select 1 from public.staff_members other
+      where other.business_id = v_member.business_id
+        and other.user_id = v_member.user_id
+        and other.active = true
+        and other.invite_revoked_at is null
+        and other.id <> v_member.id
+    ) then
+      raise exception 'An active membership already exists';
+    end if;
+    update public.staff_members
+    set active = true
+    where id = v_member.id;
+    v_event := 'restored';
+  else
+    if v_member.invite_revoked_at is not null or (v_member.user_id is null and v_member.active is not true) then
+      raise exception 'Access is already revoked';
+    end if;
+    update public.staff_members
+    set active = false,
+        invite_revoked_at = now()
+    where id = v_member.id;
+    v_event := 'revoked';
+  end if;
+
+  insert into public.staff_access_events (business_id, staff_member_id, staff_name, action, actor_id)
+  values (v_member.business_id, v_member.id, v_member.name, v_event, auth.uid());
+
+  return v_event;
+end;
+$$;
+
+revoke all on function public.set_staff_access(uuid, text) from public, anon;
+grant execute on function public.set_staff_access(uuid, text) to authenticated;
+
+create or replace function public.accept_staff_invite(p_code text, p_email text)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid;
+  v_business_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in required';
+  end if;
+
+  select id, business_id into v_id, v_business_id
+  from public.staff_members
+  where invite_code = upper(p_code)
+    and lower(email) = lower(p_email)
+    and user_id is null
+    and active = true
+    and invite_revoked_at is null
+    and (invite_expires_at is null or invite_expires_at > now())
+  limit 1
+  for update;
+
+  if v_id is null then
+    return null;
+  end if;
+
+  if exists (
+    select 1 from public.staff_members
+    where business_id = v_business_id
+      and user_id = auth.uid()
+      and invite_revoked_at is null
+      and id <> v_id
+  ) then
+    raise exception 'You already belong to this business. Ask the owner to restore your access.';
+  end if;
+
+  update public.staff_members
+  set user_id = auth.uid(),
+      active = true
+  where id = v_id
+    and user_id is null
+    and active = true
+    and invite_revoked_at is null
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+revoke all on function public.accept_staff_invite(text, text) from public, anon;
+grant execute on function public.accept_staff_invite(text, text) to authenticated;
+
+drop policy if exists "staff read business sales" on public.sales;
+create policy "staff read business sales"
+  on public.sales for select
+  using (
+    exists (
+      select 1 from public.staff_members s
+      where s.business_id = sales.business_id
+        and s.user_id = auth.uid()
+        and s.active = true
+        and s.invite_revoked_at is null
+    )
+  );
+
+drop policy if exists "staff read business sale items" on public.sale_items;
+create policy "staff read business sale items"
+  on public.sale_items for select
+  using (
+    exists (
+      select 1 from public.sales s
+      join public.staff_members m on m.business_id = s.business_id
+      where s.id = sale_items.sale_id
+        and m.user_id = auth.uid()
+        and m.active = true
+        and m.invite_revoked_at is null
+    )
+  );
+
+do $$
+begin
+  begin
+    alter publication supabase_realtime add table public.staff_members;
+  exception
+    when duplicate_object then null;
+    when undefined_object then null;
+    when insufficient_privilege then null;
+  end;
+end $$;
