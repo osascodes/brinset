@@ -73,6 +73,15 @@ as $$
   );
 $$;
 
+-- Staff can read orders but cannot directly manage them.
+DROP POLICY IF EXISTS "members manage orders" ON public.orders;
+
+CREATE POLICY "members read orders"
+  ON public.orders
+  FOR SELECT
+  TO authenticated
+  USING (public.is_business_member(business_id));
+
 drop function if exists public.current_membership();
 drop function if exists public.current_membership(uuid);
 create or replace function public.current_membership(p_business_id uuid default null)
@@ -164,7 +173,7 @@ language plpgsql
 set search_path = public
 as $$
 begin
-  if old.user_id is not null and old.invite_revoked_at is not null then
+  if old.invite_revoked_at is not null then
     if new.active is true or new.invite_revoked_at is null then
       raise exception 'Revoked staff access cannot be restored. Send a new invitation.';
     end if;
