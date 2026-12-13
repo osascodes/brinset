@@ -9,6 +9,7 @@ export async function getCustomers() {
     .from("customers")
     .select("id, name, phone")
     .eq("business_id", business.id)
+    .is("archived_at", null)
     .order("created_at", { ascending: false });
   return data ?? [];
 }

@@ -4,6 +4,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { getCurrentBusiness } from "@/features/business/queries";
 import { refuseInactiveAccess } from "@/features/staff/access";
 import { revalidatePath } from "next/cache";
+import { matchCustomerForDebt } from "@/features/customers/rules";
 
 async function operableBusiness() {
   const business = await getCurrentBusiness();
@@ -19,20 +20,27 @@ export async function createCustomerAction(formData: FormData) {
   if (name.length < 2) throw new Error("Customer name is required");
 
   const business = await operableBusiness();
-
   const supabase = await createServerSupabase();
-  const { data: existing } = await supabase
+  const { data: rows, error: listError } = await supabase
     .from("customers")
-    .select("id, name")
-    .eq("business_id", business.id)
-    .ilike("name", name)
-    .limit(1)
-    .maybeSingle();
-  if (existing) {
+    .select("id, name, phone, archived_at")
+    .eq("business_id", business.id);
+  if (listError) throw new Error(listError.message);
+
+  const decision = matchCustomerForDebt(
+    name,
+    phone,
+    (rows ?? []).map((row) => ({ id: row.id, name: row.name, phone: row.phone, archivedAt: row.archived_at })),
+  );
+  if (decision.action === "reject") throw new Error(decision.message);
+  if (decision.action === "use") {
+    const existing = (rows ?? []).find((row) => row.id === decision.id);
+    if (!existing) throw new Error("Customer not found");
     revalidatePath("/debts");
     revalidatePath("/customers");
-    return existing;
+    return { id: existing.id, name: existing.name };
   }
+
   const { data, error } = await supabase.from("customers").insert({
     business_id: business.id,
     name,
@@ -54,6 +62,16 @@ export async function createDebtAction(formData: FormData) {
   const business = await operableBusiness();
 
   const supabase = await createServerSupabase();
+  const { data: customer, error: customerError } = await supabase
+    .from("customers")
+    .select("id, archived_at")
+    .eq("id", customerId)
+    .eq("business_id", business.id)
+    .maybeSingle();
+  if (customerError) throw new Error(customerError.message);
+  if (!customer) throw new Error("Customer not found");
+  if (customer.archived_at) throw new Error("This customer is archived.");
+
   const { error } = await supabase.from("debts").insert({
     business_id: business.id,
     customer_id: customerId,
