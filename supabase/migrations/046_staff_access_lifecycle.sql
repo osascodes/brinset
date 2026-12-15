@@ -75,12 +75,103 @@ $$;
 
 -- Staff can read orders but cannot directly manage them.
 DROP POLICY IF EXISTS "members manage orders" ON public.orders;
+DROP POLICY IF EXISTS "members read orders" ON public.orders;
 
 CREATE POLICY "members read orders"
   ON public.orders
   FOR SELECT
   TO authenticated
   USING (public.is_business_member(business_id));
+
+create or replace function public.set_store_order_status(p_order_id uuid, p_status text)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  v_business uuid;
+  v_number text;
+  v_row record;
+  v_group_status text;
+  v_count integer := 0;
+  v_seen boolean := false;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in required';
+  end if;
+  if p_status is null or p_status not in ('pending', 'packed', 'out', 'cancelled') then
+    raise exception 'Invalid order status';
+  end if;
+
+  select business_id, order_number
+    into v_business, v_number
+  from public.orders
+  where id = p_order_id;
+
+  if not found then
+    raise exception 'Order not found';
+  end if;
+  if not public.is_business_member(v_business) then
+    raise exception 'Not allowed';
+  end if;
+
+  for v_row in
+    select id, status, business_id, order_number
+    from public.orders
+    where business_id = v_business
+      and (
+        (v_number is not null and order_number = v_number)
+        or id = p_order_id
+      )
+    order by id
+    for update
+  loop
+    v_count := v_count + 1;
+    if v_row.id = p_order_id then
+      v_seen := true;
+      if v_row.business_id is distinct from v_business
+         or v_row.order_number is distinct from v_number then
+        raise exception 'This order cannot change status';
+      end if;
+    end if;
+    if v_row.status is null then
+      raise exception 'This order cannot change status';
+    end if;
+    if v_row.status = 'done' then
+      raise exception 'A completed order cannot change status';
+    end if;
+    if v_group_status is null then
+      v_group_status := v_row.status;
+    elsif v_row.status is distinct from v_group_status then
+      raise exception 'This order cannot change status';
+    end if;
+  end loop;
+
+  if v_count = 0 or not v_seen or v_group_status is null then
+    raise exception 'Order not found';
+  end if;
+  if v_group_status = 'cancelled' then
+    raise exception 'A cancelled order cannot change status';
+  end if;
+  if v_group_status not in ('pending', 'packed', 'out') then
+    raise exception 'This order cannot change status';
+  end if;
+
+  update public.orders
+  set status = p_status
+  where business_id = v_business
+    and (
+      (v_number is not null and order_number = v_number)
+      or id = p_order_id
+    )
+    and status = v_group_status;
+end;
+$$;
+
+revoke all on function public.set_store_order_status(uuid, text) from public;
+revoke all on function public.set_store_order_status(uuid, text) from anon;
+grant execute on function public.set_store_order_status(uuid, text) to authenticated;
 
 drop function if exists public.current_membership();
 drop function if exists public.current_membership(uuid);

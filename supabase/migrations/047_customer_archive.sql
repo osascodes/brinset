@@ -697,8 +697,35 @@ declare
   v_sale_id uuid;
   v_total numeric := 0;
   v_customer_id uuid;
+  v_business uuid;
+  v_number text;
+  v_product_id uuid;
 begin
-  select * into v_order from public.orders where id = p_order_id for update;
+  select business_id, order_number
+    into v_business, v_number
+  from public.orders
+  where id = p_order_id;
+
+  if not found then
+    raise exception 'Order not found';
+  end if;
+
+  perform 1
+  from public.orders
+  where business_id = v_business
+    and (
+      (v_number is not null and order_number = v_number)
+      or id = p_order_id
+    )
+  order by id
+  for update;
+
+  select * into v_order
+  from public.orders
+  where id = p_order_id
+    and business_id = v_business
+    and order_number is not distinct from v_number;
+
   if v_order.id is null then
     raise exception 'Order not found';
   end if;
@@ -740,6 +767,28 @@ begin
   values (v_order.business_id, 0, v_customer_id, 'storefront', v_order.order_number)
   returning id into v_sale_id;
 
+  for v_product_id in
+    select distinct o.product_id
+    from public.orders o
+    where o.business_id = v_order.business_id
+      and o.status in ('pending', 'packed', 'out')
+      and o.product_id is not null
+      and (
+        (v_order.order_number is not null and o.order_number = v_order.order_number)
+        or o.id = v_order.id
+      )
+    order by o.product_id
+  loop
+    select name into v_name
+    from public.products
+    where id = v_product_id and business_id = v_order.business_id
+    for update;
+
+    if not found then
+      raise exception 'Product not found';
+    end if;
+  end loop;
+
   for v_item in
     select * from public.orders
     where business_id = v_order.business_id
@@ -748,6 +797,7 @@ begin
         (v_order.order_number is not null and order_number = v_order.order_number)
         or id = v_order.id
       )
+    order by id
     for update
   loop
     if v_item.product_id is null then
