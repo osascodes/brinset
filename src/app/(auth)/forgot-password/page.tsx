@@ -3,23 +3,24 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { forgotPasswordSchema } from "@/features/auth/schema";
 import { forgotPasswordAction } from "@/features/auth/actions";
+import { actionMessage } from "@/lib/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import AuthCard from "@/features/auth/components/AuthCard";
-import { useAuthForm } from "@/features/auth/hooks";
 
 type FormData = z.infer<typeof forgotPasswordSchema>;
 
 export default function ForgotPasswordPage() {
-  const { isPending, startTransition } = useAuthForm();
+  const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [back, setBack] = useState({ href: "/login", label: "Back to sign in" });
+  const submitting = useRef(false);
 
   useEffect(() => {
     const from = new URLSearchParams(window.location.search).get("from");
@@ -35,24 +36,42 @@ export default function ForgotPasswordPage() {
   const onSubmit = (data: FormData) => {
     setErrorMessage("");
     setSuccessMessage("");
+    setPending(true);
 
-    startTransition(async () => {
+    void (async () => {
       try {
         const formData = new FormData();
         formData.append("email", data.email);
         const result = await forgotPasswordAction(formData);
+        if (!result.success) {
+          setErrorMessage(result.message);
+          return;
+        }
         setSuccessMessage(result.message);
       } catch (error: unknown) {
-        setErrorMessage(
-          error instanceof Error ? error.message : "Could not send reset email.",
-        );
+        setErrorMessage(actionMessage(error, "Could not send the reset email."));
+      } finally {
+        submitting.current = false;
+        setPending(false);
       }
-    });
+    })();
   };
 
   return (
     <AuthCard title="Reset your password">
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+      <form
+        onSubmit={(event) => {
+          if (submitting.current) {
+            event.preventDefault();
+            return;
+          }
+          submitting.current = true;
+          void form.handleSubmit(onSubmit, () => {
+            submitting.current = false;
+          })(event);
+        }}
+        className="space-y-6"
+      >
         {errorMessage ? (
           <div className="rounded-md border border-red-500 bg-red-500/10 p-3 text-sm text-red-400">
             {errorMessage}
@@ -76,8 +95,8 @@ export default function ForgotPasswordPage() {
           ) : null}
         </div>
 
-        <Button type="submit" className="h-11 w-full bg-[#635BFF] text-white hover:bg-[#635BFF]/90" disabled={isPending}>
-          {isPending ? "Sending..." : "Send reset link"}
+        <Button type="submit" className="h-11 w-full bg-[#635BFF] text-white hover:bg-[#635BFF]/90" disabled={pending}>
+          {pending ? "Sending reset link…" : "Send reset link"}
         </Button>
       </form>
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { updateAccountAction } from "@/features/auth/actions";
+import { actionMessage } from "@/lib/action-message";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 
 function shrink(file: File) {
@@ -29,9 +30,11 @@ function shrink(file: File) {
 export default function AccountForm({ name, email, phone, avatar }: { name: string; email: string; phone: string; avatar: string }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
-  const [done, setDone] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [saved, setSaved] = useState(false);
   const [preview, setPreview] = useState(avatar);
   const [file, setFile] = useState<File | null>(null);
+  const submitting = useRef(false);
   const letter = (name || email || "A").slice(0, 1).toUpperCase();
 
   return (
@@ -39,29 +42,43 @@ export default function AccountForm({ name, email, phone, avatar }: { name: stri
       className="mt-6"
       onSubmit={async (event) => {
         event.preventDefault();
+        if (submitting.current) return;
+        submitting.current = true;
         setSaving(true);
-        setDone("");
+        setErrorMessage("");
+        setSaved(false);
         try {
           const form = new FormData(event.currentTarget);
           if (file) {
             const small = await shrink(file);
             const supabase = createBrowserSupabase();
             const { data: { user } } = await supabase.auth.getUser();
-            if (!user) throw new Error("Not signed in");
+            if (!user) {
+              setErrorMessage("Not signed in");
+              return;
+            }
             const path = `${user.id}/avatar-${Date.now()}.jpg`;
             const { error } = await supabase.storage.from("product-images").upload(path, small, { contentType: "image/jpeg" });
-            if (error) throw new Error(error.message);
+            if (error) {
+              setErrorMessage(error.message || "Could not upload the photo.");
+              return;
+            }
             form.set("avatar_url", supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl);
           }
-          await updateAccountAction(form);
-          setDone("Saved");
+          const result = await updateAccountAction(form);
+          if (!result.ok) {
+            setErrorMessage(result.message);
+            return;
+          }
+          setSaved(true);
           setFile(null);
           router.refresh();
+          window.setTimeout(() => setSaved(false), 2500);
         } catch (error) {
-          setDone(error instanceof Error ? error.message : "Could not save");
+          setErrorMessage(actionMessage(error, "Could not save your account."));
         } finally {
+          submitting.current = false;
           setSaving(false);
-          setTimeout(() => setDone(""), 2500);
         }
       }}
     >
@@ -96,8 +113,10 @@ export default function AccountForm({ name, email, phone, avatar }: { name: stri
         <span className="text-sm text-zinc-500">Phone number</span>
         <input name="phone" defaultValue={phone} placeholder="+234" className="mt-1 w-full bg-transparent text-base font-medium outline-none" />
       </label>
-      <button type="submit" className="mt-6 h-11 w-full rounded-lg bg-zinc-950 text-sm font-semibold text-white">
-        {saving ? "Saving..." : done || "Save Changes"}
+      {errorMessage ? <p className="mt-4 text-sm text-rose-600" role="alert">{errorMessage}</p> : null}
+      {saved ? <p className="mt-4 text-sm text-emerald-700" role="status">Changes saved.</p> : null}
+      <button type="submit" disabled={saving} className="mt-6 h-11 w-full rounded-lg bg-zinc-950 text-sm font-semibold text-white disabled:opacity-60">
+        {saving ? "Saving changes…" : "Save Changes"}
       </button>
     </form>
   );

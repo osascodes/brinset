@@ -9,7 +9,7 @@ export default function StaffBoard({ members, emailConfigured }: { members: Staf
 
   return (
     <div className="grid gap-8 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
-      <StaffForm draft={draft} />
+      <StaffForm draft={draft} onInvited={() => setDraft(null)} />
       <div>
         {members.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-zinc-300 bg-white px-5 py-10 text-center">

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { updateBusinessAction } from "@/features/business/actions";
+import { actionMessage } from "@/lib/action-message";
 import { businessCategories } from "@/features/business/schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,23 +40,31 @@ export default function BusinessEditor({ business }: { business: Business }) {
   const [slug, setSlug] = useState(business.slug);
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
+  const submitting = useRef(false);
 
   return (
     <form
       className="space-y-6"
       action={async (formData) => {
+        if (submitting.current) return;
+        submitting.current = true;
         setErrorMessage("");
         setSaved(false);
         setPending(true);
         try {
           const result = await updateBusinessAction(formData);
+          if (!result.ok) {
+            setErrorMessage(result.message);
+            return;
+          }
           setSlug(result.slug);
           setSaved(true);
           router.refresh();
           window.setTimeout(() => setSaved(false), 2000);
         } catch (error: unknown) {
-          setErrorMessage(error instanceof Error ? error.message : "Could not save business.");
+          setErrorMessage(actionMessage(error, "Could not save the shop."));
         } finally {
+          submitting.current = false;
           setPending(false);
         }
       }}
@@ -121,7 +130,7 @@ export default function BusinessEditor({ business }: { business: Business }) {
 
       {errorMessage ? <p className="text-sm text-red-500">{errorMessage}</p> : null}
       <Button type="submit" className="h-11 w-full bg-[#635BFF] text-white hover:opacity-90" disabled={pending}>
-        {pending ? "Saving..." : saved ? "Saved" : "Save shop details"}
+        {pending ? "Saving shop…" : saved ? "Saved" : "Save shop details"}
       </Button>
     </form>
   );

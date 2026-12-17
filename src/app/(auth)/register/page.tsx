@@ -1,24 +1,25 @@
 'use client';
 import { z } from 'zod';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerSchema } from '@/features/auth/schema';
 import { registerAction } from '@/features/auth/actions';
+import { actionMessage, isNextRedirect } from '@/lib/action-message';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import Link from 'next/link';
 import AuthCard from '@/features/auth/components/AuthCard';
 import PasswordInput from '@/features/auth/components/PasswordInput';
-import { useAuthForm } from '@/features/auth/hooks';
 import GoogleButton from '@/features/auth/components/GoogleButton';
 
 type FormData = z.infer<typeof registerSchema>;
 
 export default function RegisterPage() {
-  const { isPending, startTransition } = useAuthForm();
+  const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const submitting = useRef(false);
 
   const form = useForm<FormData>({
     resolver: zodResolver(registerSchema),
@@ -27,17 +28,24 @@ export default function RegisterPage() {
 
   const onSubmit = async (data: FormData) => {
     setErrorMessage('');
-    startTransition(async () => {
-      try {
-        const formData = new FormData();
-        formData.append('full_name', data.full_name);
-        formData.append('email', data.email);
-        formData.append('password', data.password);
-        await registerAction(formData);
-      } catch (error: unknown) {
-        setErrorMessage(error instanceof Error ? error.message : 'Registration failed.');
+    setPending(true);
+    try {
+      const formData = new FormData();
+      formData.append('full_name', data.full_name);
+      formData.append('email', data.email);
+      formData.append('password', data.password);
+      const result = await registerAction(formData);
+      if (result?.ok === false) {
+        setErrorMessage(result.message);
+        submitting.current = false;
+        setPending(false);
       }
-    });
+    } catch (error: unknown) {
+      if (isNextRedirect(error)) return;
+      setErrorMessage(actionMessage(error, 'Could not create the account. Try again.'));
+      submitting.current = false;
+      setPending(false);
+    }
   };
 
   return (
@@ -48,7 +56,19 @@ export default function RegisterPage() {
         or
         <span className="h-px flex-1 bg-[#E5E7EB]" />
       </div>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+      <form
+        onSubmit={(event) => {
+          if (submitting.current) {
+            event.preventDefault();
+            return;
+          }
+          submitting.current = true;
+          void form.handleSubmit(onSubmit, () => {
+            submitting.current = false;
+          })(event);
+        }}
+        className="space-y-3"
+      >
         {errorMessage ? (
           <div className="rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-600">{errorMessage}</div>
         ) : null}
@@ -69,8 +89,8 @@ export default function RegisterPage() {
           {form.formState.errors.password ? <p className="text-xs text-red-500">{form.formState.errors.password.message}</p> : null}
         </div>
 
-        <Button type="submit" className="h-11 w-full bg-[#635BFF] text-white hover:bg-[#635BFF]/90" disabled={isPending}>
-          {isPending ? 'Creating account...' : 'Create Account'}
+        <Button type="submit" className="h-11 w-full bg-[#635BFF] text-white hover:bg-[#635BFF]/90" disabled={pending}>
+          {pending ? 'Creating account…' : 'Create Account'}
         </Button>
       </form>
 

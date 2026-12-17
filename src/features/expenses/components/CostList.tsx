@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { deleteExpenseAction } from "@/features/expenses/actions";
+import { actionMessage } from "@/lib/action-message";
 
 type Cost = { id: string; title: string; detail: string; amount: number; at?: string };
 
@@ -10,6 +11,7 @@ export default function CostList({ costs, todayOnly = false }: { costs: Cost[]; 
   const [items, setItems] = useState(costs);
   const [pendingId, setPendingId] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const removing = useRef(false);
   const filtered = useMemo(() => {
     const value = query.trim().toLowerCase();
     const start = new Date();
@@ -51,27 +53,31 @@ export default function CostList({ costs, todayOnly = false }: { costs: Cost[]; 
             </div>
             <button
               type="button"
-              disabled={pendingId === cost.id}
+              disabled={pendingId !== ""}
               onClick={async () => {
+                if (removing.current) return;
+                removing.current = true;
                 setErrorMessage("");
                 setPendingId(cost.id);
-                const previous = items;
-                setItems((current) => current.filter((item) => item.id !== cost.id));
                 try {
                   const formData = new FormData();
                   formData.set("id", cost.id);
                   const result = await deleteExpenseAction(formData);
-                  if (result?.error) throw new Error(result.error);
+                  if (result?.error) {
+                    setErrorMessage(result.error);
+                    return;
+                  }
+                  setItems((current) => current.filter((item) => item.id !== cost.id));
                 } catch (error: unknown) {
-                  setItems(previous);
-                  setErrorMessage(error instanceof Error ? error.message : "Could not remove the cost");
+                  setErrorMessage(actionMessage(error, "Could not remove the cost."));
                 } finally {
+                  removing.current = false;
                   setPendingId("");
                 }
               }}
-              className="mt-3 text-sm font-semibold text-red-400"
+              className="mt-3 text-sm font-semibold text-red-400 disabled:opacity-60"
             >
-              {pendingId === cost.id ? "Removing..." : "Remove"}
+              {pendingId === cost.id ? "Removing expense…" : "Remove"}
             </button>
           </div>
         ))

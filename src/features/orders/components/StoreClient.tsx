@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { placeCartAction } from "@/features/orders/actions";
+import { actionMessage } from "@/lib/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -88,6 +89,7 @@ export default function StoreClient({
   const [orderNumber, setOrderNumber] = useState("");
   const [successTotal, setSuccessTotal] = useState(0);
   const [pending, setPending] = useState(false);
+  const sending = useRef(false);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -149,6 +151,8 @@ export default function StoreClient({
   };
 
   const submit = async () => {
+    if (sending.current) return;
+    sending.current = true;
     setErrorMessage("");
     setPending(true);
     const wa = business.phone ? window.open("about:blank", "_blank") : null;
@@ -161,6 +165,11 @@ export default function StoreClient({
         deliveryAddress: address,
         items: lines.map((line) => ({ productId: line.id, productName: line.name, quantity: line.quantity })),
       });
+      if (!("orderNumber" in result) || !result.orderNumber) {
+        if (wa) wa.close();
+        setErrorMessage("error" in result && result.error ? result.error : "Could not send the order. Try again.");
+        return;
+      }
       const message = [
         `NEW ORDER - ${business.name}`,
         `Customer: ${name}`,
@@ -180,8 +189,10 @@ export default function StoreClient({
       setCart({});
       setSelected(null);
     } catch (error: unknown) {
-      setErrorMessage(error instanceof Error ? error.message : "Could not send order.");
+      if (wa) wa.close();
+      setErrorMessage(actionMessage(error, "Could not send the order. Try again."));
     } finally {
+      sending.current = false;
       setPending(false);
     }
   };
@@ -471,7 +482,7 @@ export default function StoreClient({
                   <Input className="mt-3" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="Your phone" />
                   <Input className="mt-3" value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Delivery address" />
                   <Button type="button" className="mt-4 h-12 w-full bg-[#635BFF] text-white hover:bg-[#5248e6]" disabled={pending || lines.length === 0} onClick={submit}>
-                    {pending ? "Sending..." : `Send order · ₦${total.toLocaleString()}`}
+                    {pending ? "Sending order…" : `Send order · ₦${total.toLocaleString()}`}
                   </Button>
                 </div>
               </div>

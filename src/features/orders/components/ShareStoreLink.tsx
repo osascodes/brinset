@@ -5,13 +5,26 @@ import { Copy } from "lucide-react";
 
 export default function ShareStoreLink({ name, slug }: { name: string; slug: string }) {
   const [copied, setCopied] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
   const path = `/store/${slug}`;
 
   const copy = async () => {
+    if (copying) return;
+    setCopying(true);
+    setErrorMessage("");
     const url = `${window.location.origin}${path}`;
-    await navigator.clipboard.writeText(url);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => {
+        setCopied(false);
+        setCopying(false);
+      }, 2000);
+    } catch {
+      setErrorMessage("Could not copy the link. Try again.");
+      setCopying(false);
+    }
   };
 
   const share = () => {
@@ -28,13 +41,14 @@ export default function ShareStoreLink({ name, slug }: { name: string; slug: str
       <p className="mt-1 text-lg font-semibold">{name}</p>
       <p className="mt-1 text-sm text-zinc-500">{path}</p>
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <button type="button" onClick={copy} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-zinc-200 text-sm font-semibold">
-          <Copy className="h-4 w-4" /> {copied ? "Copied" : "Copy"}
+        <button type="button" onClick={copy} disabled={copying} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-zinc-200 text-sm font-semibold disabled:opacity-60">
+          <Copy className="h-4 w-4" /> {copying && !copied ? "Copying…" : copied ? "Copied" : "Copy"}
         </button>
         <button type="button" onClick={share} className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-lg bg-[#635BFF] px-3 text-xs font-semibold text-white">
           Share on WhatsApp
         </button>
       </div>
+      {errorMessage ? <p className="mt-2 text-sm text-rose-600">{errorMessage}</p> : null}
     </div>
   );
 }

@@ -1,8 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { createStaffAction, resendStaffInviteAction } from "@/features/staff/actions";
+import { useRouter } from "next/navigation";
+import { createStaffAction } from "@/features/staff/actions";
 import { staffRoles } from "@/features/staff/schema";
+import { actionMessage } from "@/lib/action-message";
+import { toast } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,17 +21,33 @@ type Invite = {
   emailError: string;
 };
 
-function expiry(value: string | null) {
-  if (!value) return "14 days";
-  return new Date(value).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" });
-}
-
-export default function StaffForm({ draft = null }: { draft?: { key: number; name: string; phone: string; email: string; role: string } | null }) {
+export default function StaffForm({
+  draft = null,
+  onInvited,
+}: {
+  draft?: { key: number; name: string; phone: string; email: string; role: string } | null;
+  onInvited?: () => void;
+}) {
+  const router = useRouter();
   const [errorMessage, setErrorMessage] = useState("");
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
   const [invite, setInvite] = useState<Invite | null>(null);
-  const [copied, setCopied] = useState(false);
+  const role = draft && (staffRoles as readonly string[]).includes(draft.role) ? draft.role : "Sales";
+  const draftKey = draft?.key ?? 0;
+  const [seenKey, setSeenKey] = useState(draftKey);
+  if (seenKey !== draftKey) {
+    setSeenKey(draftKey);
+    setErrorMessage("");
+    setPending(false);
+    if (draft) setInvite(null);
+  }
+
+  const successText = invite
+    ? invite.emailSent
+      ? "Invitation sent. It appears under Pending invitations."
+      : "Invitation created. Share the code — the email was not sent."
+    : "";
 
   return (
     <div className="space-y-4">
@@ -51,19 +70,30 @@ export default function StaffForm({ draft = null }: { draft?: { key: number; nam
           if (submitting.current) return;
           submitting.current = true;
           setErrorMessage("");
+          setInvite(null);
           setPending(true);
           try {
             const created = await createStaffAction(formData);
+            if (!created.ok) {
+              setErrorMessage(created.message);
+              toast(created.message, "error");
+              return;
+            }
             setInvite(created);
+            toast(created.emailSent ? "Invitation sent." : "Invitation created. Share the code.");
+            onInvited?.();
+            router.refresh();
           } catch (error: unknown) {
-            setErrorMessage(error instanceof Error ? error.message : "Could not add staff.");
+            const message = actionMessage(error, "Could not send the invitation. Try again.");
+            setErrorMessage(message);
+            toast(message, "error");
           } finally {
             submitting.current = false;
             setPending(false);
           }
         }}
       >
-        {errorMessage ? <p className="text-sm text-red-500">{errorMessage}</p> : null}
+        {errorMessage ? <p className="text-sm text-red-600" role="alert">{errorMessage}</p> : null}
         <div className="space-y-1.5">
           <Label className="text-zinc-600">Full name</Label>
           <Input name="name" placeholder="Enter full name" required defaultValue={draft?.name || ""} />
@@ -78,8 +108,8 @@ export default function StaffForm({ draft = null }: { draft?: { key: number; nam
         </div>
         <div className="space-y-1.5">
           <Label className="text-zinc-600">Role</Label>
-          <select name="role" defaultValue={draft?.role || "Sales"} className="h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-950">
-            {staffRoles.map((role) => <option key={role} value={role}>{role}</option>)}
+          <select name="role" defaultValue={role} className="h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-950">
+            {staffRoles.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
         </div>
         <Button type="submit" className="h-11 w-full bg-[#635BFF] text-white hover:bg-[#635BFF]/90" disabled={pending}>
@@ -87,9 +117,7 @@ export default function StaffForm({ draft = null }: { draft?: { key: number; nam
         </Button>
       </form>
 
-      {invite ? (
-        <p className="text-sm text-emerald-600">Invitation sent. It appears under Pending invitations.</p>
-      ) : null}
+      {successText ? <p className="text-sm text-emerald-600" role="status">{successText}</p> : null}
     </div>
   );
 }

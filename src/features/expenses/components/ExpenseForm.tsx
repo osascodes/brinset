@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createExpenseAction } from "@/features/expenses/actions";
+import { actionMessage } from "@/lib/action-message";
 import { readCostQueue, writeCostQueue } from "@/features/expenses/offline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,7 @@ export default function ExpenseForm({ offlineMode = false, onQueued }: { offline
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
+  const submitting = useRef(false);
 
   useEffect(() => {
     const clear = () => {
@@ -26,7 +28,10 @@ export default function ExpenseForm({ offlineMode = false, onQueued }: { offline
   return (
     <form
       className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5"
+      id="expense-form"
       action={async (formData) => {
+        if (submitting.current) return;
+        submitting.current = true;
         setErrorMessage("");
         setNotice("");
         setSaved(false);
@@ -36,22 +41,34 @@ export default function ExpenseForm({ offlineMode = false, onQueued }: { offline
             const title = String(formData.get("title") || "").trim();
             const category = String(formData.get("category") || "Other");
             const amount = Number(formData.get("amount") || 0);
-            if (!title) throw new Error("Enter what you spent on");
-            if (amount <= 0) throw new Error("Amount must be more than 0");
+            if (!title) {
+              setErrorMessage("Enter what you spent on");
+              return;
+            }
+            if (amount <= 0) {
+              setErrorMessage("Amount must be more than 0");
+              return;
+            }
             writeCostQueue([...readCostQueue(), { id: crypto.randomUUID(), title, category, amount }]);
             onQueued?.();
             setNotice("Saved on this phone. It will send when the network returns.");
             (document.activeElement as HTMLElement | null)?.blur();
-            const form = document.querySelector("form");
+            const form = document.getElementById("expense-form") as HTMLFormElement | null;
             form?.reset();
             return;
           }
-          await createExpenseAction(formData);
+          const result = await createExpenseAction(formData);
+          if (!result.ok) {
+            setErrorMessage(result.message);
+            return;
+          }
           setSaved(true);
           window.setTimeout(() => setSaved(false), 2000);
+          (document.getElementById("expense-form") as HTMLFormElement | null)?.reset();
         } catch (error: unknown) {
-          setErrorMessage(error instanceof Error ? error.message : "Could not save expense.");
+          setErrorMessage(actionMessage(error, "Could not save the expense."));
         } finally {
+          submitting.current = false;
           setPending(false);
         }
       }}
@@ -75,7 +92,7 @@ export default function ExpenseForm({ offlineMode = false, onQueued }: { offline
         <Label className="text-zinc-600">Amount</Label>
         <Input name="amount" type="number" min="1" step="0.01" required />
       </div>
-      <Button type="submit" className="w-full bg-[#635BFF] text-white" disabled={pending}>{pending ? "Saving..." : saved ? "Expense saved" : offlineMode ? "Save offline" : "Save expense"}</Button>
+      <Button type="submit" className="w-full bg-[#635BFF] text-white" disabled={pending}>{pending ? (offlineMode ? "Saving offline…" : "Saving expense…") : saved ? "Expense saved" : offlineMode ? "Save offline" : "Save expense"}</Button>
     </form>
   );
 }

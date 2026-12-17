@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { archiveCustomerAction, restoreCustomerAction, updateCustomerAction } from "@/features/customers/actions";
+import { actionMessage } from "@/lib/action-message";
+import { toast } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+
+type CustomerAction = (formData: FormData) => Promise<{ ok: true } | { ok: false; message: string }>;
 
 export default function CustomerEditor({
   customerId,
@@ -19,38 +24,52 @@ export default function CustomerEditor({
   archived: boolean;
   canManageArchive: boolean;
 }) {
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [saved, setSaved] = useState("");
+  const submitting = useRef(false);
 
-  const run = async (action: (formData: FormData) => Promise<void>, formData: FormData) => {
+  const run = async (action: CustomerAction, formData: FormData, success: string) => {
+    if (submitting.current) return;
+    submitting.current = true;
     setErrorMessage("");
     setSaved("");
     setPending(true);
     try {
-      await action(formData);
-      setSaved(archived ? "Customer restored." : confirming ? "Customer archived." : "Customer updated.");
+      const result = await action(formData);
+      if (!result.ok) {
+        setErrorMessage(result.message);
+        toast(result.message, "error");
+        return;
+      }
+      setSaved(success);
+      toast(success);
       setEditing(false);
       setConfirming(false);
+      router.refresh();
     } catch (error: unknown) {
-      setErrorMessage(error instanceof Error ? error.message : "Could not save this customer.");
+      const message = actionMessage(error, "Could not save this customer.");
+      setErrorMessage(message);
+      toast(message, "error");
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   };
 
   return (
     <div className="mt-5 space-y-3">
-      {errorMessage ? <p className="text-sm text-red-600">{errorMessage}</p> : null}
-      {saved ? <p className="text-sm text-emerald-700">{saved}</p> : null}
+      {errorMessage ? <p className="text-sm text-red-600" role="alert">{errorMessage}</p> : null}
+      {saved ? <p className="text-sm text-emerald-700" role="status">{saved}</p> : null}
       {archived ? (
         <p className="text-sm text-zinc-500">Archived customers stay on this page with their sales, debts, and payments. They are hidden from new sales and debts.</p>
       ) : editing ? (
         <form
           className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4"
-          action={(formData) => run(updateCustomerAction, formData)}
+          action={(formData) => run(updateCustomerAction, formData, "Customer updated.")}
         >
           <input type="hidden" name="id" value={customerId} />
           <div className="space-y-1.5">
@@ -63,7 +82,7 @@ export default function CustomerEditor({
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" variant="outline" className="h-11" disabled={pending} onClick={() => setEditing(false)}>Cancel</Button>
-            <Button type="submit" className="h-11 bg-[#635BFF] text-white hover:bg-[#5146ff]" disabled={pending}>{pending ? "Saving..." : "Save"}</Button>
+            <Button type="submit" className="h-11 bg-[#635BFF] text-white hover:bg-[#5146ff]" disabled={pending}>{pending ? "Saving customer…" : "Save"}</Button>
           </div>
         </form>
       ) : (
@@ -75,18 +94,19 @@ export default function CustomerEditor({
         </div>
       )}
       {archived && canManageArchive ? (
-        <Button type="button" className="h-11 bg-[#635BFF] text-white hover:bg-[#5146ff]" onClick={() => { setErrorMessage(""); setSaved(""); setConfirming(true); }}>Restore customer</Button>
+        <Button type="button" className="h-11 bg-[#635BFF] text-white hover:bg-[#5146ff]" disabled={pending} onClick={() => { setErrorMessage(""); setSaved(""); setConfirming(true); }}>Restore customer</Button>
       ) : null}
       {confirming ? (
         <ArchiveConfirm
           name={name}
           restore={archived}
           pending={pending}
+          errorMessage={errorMessage}
           onCancel={() => { if (!pending) setConfirming(false); }}
           onConfirm={() => {
             const formData = new FormData();
             formData.set("id", customerId);
-            void run(archived ? restoreCustomerAction : archiveCustomerAction, formData);
+            void run(archived ? restoreCustomerAction : archiveCustomerAction, formData, archived ? "Customer restored." : "Customer archived.");
           }}
         />
       ) : null}
@@ -98,12 +118,14 @@ function ArchiveConfirm({
   name,
   restore,
   pending,
+  errorMessage,
   onCancel,
   onConfirm,
 }: {
   name: string;
   restore: boolean;
   pending: boolean;
+  errorMessage: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -135,6 +157,7 @@ function ArchiveConfirm({
             ? "They can be chosen again for new sales and debts. Existing records will stay unchanged."
             : "They will be hidden from new sales and debts. Their sales, debts, and payments will stay on this page."}
         </p>
+        {errorMessage ? <p className="mt-3 text-sm text-rose-600" role="alert">{errorMessage}</p> : null}
         <div className="mt-6 grid grid-cols-2 gap-2">
           <button ref={cancelRef} type="button" className="h-12 rounded-xl border border-zinc-300 text-sm font-semibold text-zinc-700 disabled:opacity-50" disabled={pending} onClick={onCancel}>Cancel</button>
           <button
@@ -143,7 +166,7 @@ function ArchiveConfirm({
             disabled={pending}
             onClick={onConfirm}
           >
-            {pending ? (restore ? "Restoring..." : "Archiving...") : restore ? "Restore customer" : "Archive customer"}
+            {pending ? (restore ? "Restoring…" : "Archiving…") : restore ? "Restore customer" : "Archive customer"}
           </button>
         </div>
       </div>

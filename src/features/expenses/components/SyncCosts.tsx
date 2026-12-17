@@ -21,7 +21,8 @@ export default function SyncCosts() {
         formData.set("category", cost.category);
         formData.set("amount", String(cost.amount));
         try {
-          await createExpenseAction(formData);
+          const result = await createExpenseAction(formData);
+          if (!result.ok) remaining.push(cost);
         } catch {
           remaining.push(cost);
         }

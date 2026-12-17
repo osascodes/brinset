@@ -158,7 +158,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         </div>
 
         {/* Upgrade 4 — 4 summary cards with real period-over-period % indicators (natural case, matching mockup 1) */}
-        <div className="mt-5 grid min-w-0 grid-cols-2 gap-3">
+        <div className="mt-5 grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           {cards.map((card) => {
             const Icon = card.Icon;
             return (

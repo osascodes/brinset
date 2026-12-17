@@ -1,8 +1,10 @@
 "use client";
 
 import { formatLagosDateTime } from "@/lib/dates";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { updateOrderStatusAction } from "@/features/orders/actions";
+import { actionMessage } from "@/lib/action-message";
+import { toast } from "@/components/Toast";
 
 type Order = {
   id: string;
@@ -71,8 +73,9 @@ export default function OrderList({ orders, focusId = "" }: { orders: Order[]; f
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"todo" | "done">("todo");
   const [items, setItems] = useState(orders);
-  const [pendingKey, setPendingKey] = useState("");
+  const [pending, setPending] = useState<{ key: string; status: string } | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
+  const moving = useRef(false);
 
   const groups = useMemo(() => {
     const value = query.trim().toLowerCase();
@@ -90,21 +93,29 @@ export default function OrderList({ orders, focusId = "" }: { orders: Order[]; f
   const doneCount = groupOrders(items.filter((order) => order.status === "done" || order.status === "cancelled")).length;
 
   const move = async (group: Group, status: string) => {
+    if (moving.current) return;
+    moving.current = true;
     setErrorMessage("");
-    setPendingKey(group.key);
-    const previous = group.status;
-    setItems((current) => current.map((item) => ((item.number === group.number && group.number) || item.id === group.items[0].id ? { ...item, status } : item)));
+    setPending({ key: group.key, status });
     try {
       const formData = new FormData();
       formData.set("order_id", group.items[0].id);
       formData.set("status", status);
       const result = await updateOrderStatusAction(formData);
-      if (result?.error) throw new Error(result.error);
+      if (result?.error) {
+        setErrorMessage(result.error);
+        toast(result.error, "error");
+        return;
+      }
+      setItems((current) => current.map((item) => ((item.number === group.number && group.number) || item.id === group.items[0].id ? { ...item, status } : item)));
+      toast(status === "cancelled" ? "Order cancelled." : status === "done" ? "Order marked delivered." : "Order updated.");
     } catch (error: unknown) {
-      setItems((current) => current.map((item) => ((item.number === group.number && group.number) || item.id === group.items[0].id ? { ...item, status: previous } : item)));
-      setErrorMessage(error instanceof Error ? error.message : "Could not update the order");
+      const message = actionMessage(error, "Could not update the order.");
+      setErrorMessage(message);
+      toast(message, "error");
     } finally {
-      setPendingKey("");
+      moving.current = false;
+      setPending(null);
     }
   };
 
@@ -158,13 +169,13 @@ export default function OrderList({ orders, focusId = "" }: { orders: Order[]; f
           ) : null}
           {group.status === "pending" || group.status === "packed" ? (
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => move(group, "cancelled")} disabled={pendingKey === group.key} className="h-10 rounded-lg border border-rose-300 text-sm font-semibold text-rose-600">Cancel</button>
-              {group.status === "pending" ? <button type="button" onClick={() => move(group, "packed")} disabled={pendingKey === group.key} className="h-10 rounded-lg bg-zinc-950 text-sm font-semibold text-white">{pendingKey === group.key ? "Saving..." : "Pack"}</button> : null}
-              {group.status === "packed" ? <button type="button" onClick={() => move(group, "out")} disabled={pendingKey === group.key} className="h-10 rounded-lg bg-zinc-950 text-sm font-semibold text-white">{pendingKey === group.key ? "Saving..." : "Out"}</button> : null}
+              <button type="button" onClick={() => move(group, "cancelled")} disabled={pending !== null} className="h-10 rounded-lg border border-rose-300 text-sm font-semibold text-rose-600 disabled:opacity-60">{pending?.key === group.key && pending.status === "cancelled" ? "Cancelling…" : "Cancel"}</button>
+              {group.status === "pending" ? <button type="button" onClick={() => move(group, "packed")} disabled={pending !== null} className="h-10 rounded-lg bg-zinc-950 text-sm font-semibold text-white disabled:opacity-60">{pending?.key === group.key && pending.status === "packed" ? "Packing…" : "Pack"}</button> : null}
+              {group.status === "packed" ? <button type="button" onClick={() => move(group, "out")} disabled={pending !== null} className="h-10 rounded-lg bg-zinc-950 text-sm font-semibold text-white disabled:opacity-60">{pending?.key === group.key && pending.status === "out" ? "Marking out…" : "Out"}</button> : null}
             </div>
           ) : null}
           {group.status === "out" ? (
-            <button type="button" onClick={() => move(group, "done")} disabled={pendingKey === group.key} className="mt-4 h-10 w-full rounded-lg bg-emerald-500 text-sm font-semibold text-white">{pendingKey === group.key ? "Saving..." : "Delivered"}</button>
+            <button type="button" onClick={() => move(group, "done")} disabled={pending !== null} className="mt-4 h-10 w-full rounded-lg bg-emerald-500 text-sm font-semibold text-white disabled:opacity-60">{pending?.key === group.key ? "Marking delivered…" : "Delivered"}</button>
           ) : null}
         </div>
       ))}

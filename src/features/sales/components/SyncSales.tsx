@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { recordSaleAction } from "@/features/sales/actions";
 import { readQueue, writeQueue } from "@/features/sales/offline";
+import { queuedSaleFormData, queuedSaleRemains } from "@/features/sales/sync-queue";
 
 export default function SyncSales() {
   const [left, setLeft] = useState(0);
@@ -16,14 +17,10 @@ export default function SyncSales() {
       if (queue.length === 0) return;
       const remaining = [];
       for (const sale of queue) {
-        const formData = new FormData();
-        formData.set("items", JSON.stringify(sale.items));
-        if (sale.customer_id) formData.set("customer_id", sale.customer_id);
-        formData.set("payment_mode", sale.payment_mode || (sale.on_credit ? "unpaid" : "paid"));
-        if (sale.amount_received) formData.set("amount_received", String(sale.amount_received));
-        if (sale.discount) formData.set("discount", String(sale.discount));
+        const formData = queuedSaleFormData(sale);
         try {
-          await recordSaleAction(formData);
+          const result = await recordSaleAction(formData);
+          if (queuedSaleRemains(result)) remaining.push(sale);
         } catch {
           remaining.push(sale);
         }

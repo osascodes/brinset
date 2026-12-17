@@ -6,6 +6,7 @@ import { STOCK_SNAPSHOT, readStockQueue, readStockSnapshot, writeStockQueue, typ
 export default function OfflineStock({ products }: { products?: SavedProduct[] }) {
   const [saved, setSaved] = useState<SavedProduct[]>(products || []);
   const [notice, setNotice] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
   const [waiting, setWaiting] = useState(0);
 
   useEffect(() => {
@@ -32,6 +33,7 @@ export default function OfflineStock({ products }: { products?: SavedProduct[] }
   return (
     <div className="mt-6 space-y-3">
       {waiting > 0 ? <p className="text-sm text-zinc-500">{waiting} stock change(s) waiting to send.</p> : null}
+      {errorMessage ? <p className="text-sm text-rose-600">{errorMessage}</p> : null}
       {notice ? <p className="text-sm text-zinc-500">{notice}</p> : null}
       {saved.length === 0 ? (
         <p className="text-sm text-zinc-500">Open Stock once while online.</p>
@@ -44,7 +46,8 @@ export default function OfflineStock({ products }: { products?: SavedProduct[] }
               event.preventDefault();
               const stock = Number(new FormData(event.currentTarget).get("stock") || 0);
               if (stock < 0 || !Number.isInteger(stock)) {
-                setNotice("Stock must be a whole number");
+                setErrorMessage("Stock must be a whole number");
+                setNotice("");
                 return;
               }
               const queue = readStockQueue().filter((item) => item.productId !== product.id);
@@ -57,6 +60,7 @@ export default function OfflineStock({ products }: { products?: SavedProduct[] }
                 description: product.description,
               }]);
               setWaiting(readStockQueue().length);
+              setErrorMessage("");
               setNotice(`${product.name} saved on this phone.`);
             }}
           >

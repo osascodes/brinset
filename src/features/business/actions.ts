@@ -11,6 +11,8 @@ import { getCurrentBusiness } from "./queries";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
+type BusinessFailure = { ok: false; message: string };
+
 function slugify(value: string) {
   const base = value
     .toLowerCase()
@@ -25,15 +27,21 @@ function clean(value: FormDataEntryValue | null) {
   return text || null;
 }
 
+function fail(message: string): BusinessFailure {
+  return { ok: false, message };
+}
+
 async function upload(supabase: Awaited<ReturnType<typeof createServerSupabase>>, businessId: string, file: File, prefix: string) {
   const safeName = file.name.replace(/[^a-zA-Z0-9.]/g, "-");
   const path = `${businessId}/${prefix}-${Date.now()}-${safeName}`;
   const { error } = await supabase.storage.from("product-images").upload(path, file, { contentType: file.type || "image/jpeg" });
-  if (error) throw new Error(error.message);
-  return supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+  if (error) return { error: error.message || "Could not upload the image." };
+  const url = supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+  if (!url) return { error: "Could not upload the image." };
+  return { url };
 }
 
-export async function createBusinessAction(formData: FormData) {
+export async function createBusinessAction(formData: FormData): Promise<BusinessFailure> {
   const parsed = onboardingSchema.safeParse({
     name: formData.get("name"),
     phone: formData.get("phone"),
@@ -41,7 +49,7 @@ export async function createBusinessAction(formData: FormData) {
   });
 
   if (!parsed.success) {
-    throw new Error(parsed.error.issues[0]?.message || "Invalid business details");
+    return fail(parsed.error.issues[0]?.message || "Invalid business details");
   }
 
   const supabase = await createServerSupabase();
@@ -49,7 +57,7 @@ export async function createBusinessAction(formData: FormData) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) throw new Error("You must be signed in");
+  if (!user) return fail("You must be signed in");
 
   const { data: existing } = await supabase
     .from("businesses")
@@ -77,7 +85,7 @@ export async function createBusinessAction(formData: FormData) {
     revalidatePath("/", "layout");
     redirect("/dashboard");
   }
-  if (error || !created) throw new Error(error?.message || "Could not create the business");
+  if (error || !created) return fail(error?.message || "Could not create the business");
 
   const store = await cookies();
   store.set(BUSINESS_COOKIE, created.id, businessCookieOptions());
@@ -85,17 +93,17 @@ export async function createBusinessAction(formData: FormData) {
   redirect("/dashboard?welcome=1");
 }
 
-export async function updateBusinessAction(formData: FormData) {
+export async function updateBusinessAction(formData: FormData): Promise<{ ok: true; slug: string } | BusinessFailure> {
   const parsed = onboardingSchema.safeParse({
     name: formData.get("name"),
     phone: formData.get("phone"),
     category: formData.get("category"),
   });
-  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message || "Invalid business details");
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message || "Invalid business details");
 
   const business = await getCurrentBusiness();
-  if (!business) throw new Error("Create your business first");
-  if (business.role !== "owner") throw new Error("Only the owner can edit shop details");
+  if (!business) return fail("Create your business first");
+  if (business.role !== "owner") return fail("Only the owner can edit shop details");
 
   const nextSlug = slugify(parsed.data.name);
   const supabase = await createServerSupabase();
@@ -104,8 +112,16 @@ export async function updateBusinessAction(formData: FormData) {
   let logoUrl = business.logo_url || null;
   let heroUrl = business.hero_url || null;
 
-  if (logo instanceof File && logo.size > 0) logoUrl = await upload(supabase, business.id, logo, "logo");
-  if (hero instanceof File && hero.size > 0) heroUrl = await upload(supabase, business.id, hero, "hero");
+  if (logo instanceof File && logo.size > 0) {
+    const uploaded = await upload(supabase, business.id, logo, "logo");
+    if ("error" in uploaded) return fail(uploaded.error || "Could not upload the image.");
+    logoUrl = uploaded.url;
+  }
+  if (hero instanceof File && hero.size > 0) {
+    const uploaded = await upload(supabase, business.id, hero, "hero");
+    if ("error" in uploaded) return fail(uploaded.error || "Could not upload the image.");
+    heroUrl = uploaded.url;
+  }
 
   const { data, error } = await supabase
     .from("businesses")
@@ -127,32 +143,33 @@ export async function updateBusinessAction(formData: FormData) {
     .select("slug")
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error || !data) return fail(error?.message || "Could not save the shop.");
   revalidatePath("/dashboard");
   revalidatePath("/storefront");
   revalidatePath("/settings");
   revalidatePath(`/store/${business.slug}`);
   revalidatePath(`/store/${nextSlug}`);
-  return { slug: data.slug };
+  return { ok: true, slug: data.slug };
 }
 
-export async function choosePlanAction(formData: FormData) {
+export async function choosePlanAction(formData: FormData): Promise<{ ok: true } | BusinessFailure> {
   const plan = String(formData.get("plan") || "");
-  if (plan !== "starter" && plan !== "pro") throw new Error("Pick a plan");
+  if (plan !== "starter" && plan !== "pro") return fail("Pick a plan");
   const business = await getCurrentBusiness();
-  if (!business || business.role !== "owner") throw new Error("Only the owner can change the plan");
+  if (!business || business.role !== "owner") return fail("Only the owner can change the plan");
   const supabase = await createServerSupabase();
   const { error } = await supabase.from("businesses").update({ plan }).eq("id", business.id);
-  if (error) throw new Error(error.message);
+  if (error) return fail(error.message || "Could not change the plan.");
   revalidatePath("/settings");
   revalidatePath("/pricing");
+  return { ok: true };
 }
 
-export async function selectBusinessAction(formData: FormData) {
+export async function selectBusinessAction(formData: FormData): Promise<BusinessFailure> {
   const id = parseBusinessId(String(formData.get("businessId") || ""));
-  if (!id) throw new Error("Choose a business.");
+  if (!id) return fail("Choose a business.");
   const chosen = activeWorkspaces(await loadMyAccess()).find((row) => row.businessId === id);
-  if (!chosen) throw new Error("That workspace is not available.");
+  if (!chosen) return fail("That workspace is not available.");
   const store = await cookies();
   store.set(BUSINESS_COOKIE, chosen.businessId, businessCookieOptions());
   revalidatePath("/", "layout");

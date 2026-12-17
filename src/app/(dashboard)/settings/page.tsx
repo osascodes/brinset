@@ -6,8 +6,7 @@ import { getCurrentUser } from "@/lib/auth/utils";
 import BusinessEditor from "@/features/business/components/BusinessEditor";
 import PlanCard from "@/features/business/components/PlanCard";
 import AppearancePreference from "@/features/settings/components/AppearancePreference";
-import { logoutAction } from "@/features/auth/actions";
-import { Button } from "@/components/ui/button";
+import SignOutButton from "@/features/auth/components/SignOutButton";
 
 export default async function SettingsPage() {
   const business = await getCurrentBusiness();
@@ -46,9 +45,7 @@ export default async function SettingsPage() {
         <AppearancePreference />
 
         <section className="border-t border-zinc-200 pt-6">
-          <form action={logoutAction}>
-            <Button type="submit" className="h-11 w-full bg-zinc-100 text-zinc-950 hover:bg-white">Log out</Button>
-          </form>
+          <SignOutButton idle="Log out" className="h-11 w-full rounded-lg bg-zinc-100 text-sm font-semibold text-zinc-950 hover:bg-white" />
         </section>
       </div>
     </main>

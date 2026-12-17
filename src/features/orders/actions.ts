@@ -18,10 +18,10 @@ export async function placeCartAction(input: {
   deliveryAddress: string;
   items: { productId: string; productName: string; quantity: number }[];
 }) {
-  if (input.customerName.trim().length < 2) throw new Error("Name is required");
-  if (input.customerPhone.trim().length < 10) throw new Error("Phone is required");
-  if (input.deliveryAddress.trim().length < 5) throw new Error("Delivery address is required");
-  if (input.items.length === 0) throw new Error("Add a product first");
+  if (input.customerName.trim().length < 2) return { error: "Name is required" };
+  if (input.customerPhone.trim().length < 10) return { error: "Phone is required" };
+  if (input.deliveryAddress.trim().length < 5) return { error: "Delivery address is required" };
+  if (input.items.length === 0) return { error: "Add a product first" };
 
   const supabase = await createServerSupabase();
   const number = orderNumber();
@@ -37,7 +37,7 @@ export async function placeCartAction(input: {
   }));
 
   const { error } = await supabase.from("orders").insert(rows);
-  if (error) throw new Error(error.message);
+  if (error) return { error: "Could not send the order. Try again." };
   revalidatePath(`/store/${input.slug}`);
   revalidatePath("/storefront");
   return { orderNumber: number };

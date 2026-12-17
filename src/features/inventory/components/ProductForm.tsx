@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { productSchema } from "@/features/inventory/schema";
 import { createProductAction } from "@/features/inventory/actions";
+import { actionMessage } from "@/lib/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +18,7 @@ export default function ProductForm({ canEditCost = false }: { canEditCost?: boo
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const [image, setImage] = useState<File | null>(null);
+  const submitting = useRef(false);
 
   const form = useForm<z.input<typeof productSchema>, unknown, FormData>({
     resolver: zodResolver(productSchema),
@@ -25,6 +27,7 @@ export default function ProductForm({ canEditCost = false }: { canEditCost?: boo
 
   const onSubmit = async (data: FormData) => {
     setErrorMessage("");
+    setSaved(false);
     setPending(true);
     try {
       const formData = new FormData();
@@ -35,20 +38,37 @@ export default function ProductForm({ canEditCost = false }: { canEditCost?: boo
       formData.append("description", data.description || "");
       formData.append("category", data.category || "");
       if (image) formData.append("image", image);
-      await createProductAction(formData);
+      const result = await createProductAction(formData);
+      if (!result.ok) {
+        setErrorMessage(result.message);
+        return;
+      }
       setSaved(true);
       window.setTimeout(() => setSaved(false), 2000);
       form.reset({ name: "", price: 0, cost_price: undefined, stock: 0, description: "", category: "" });
       setImage(null);
     } catch (error: unknown) {
-      setErrorMessage(error instanceof Error ? error.message : "Could not save product.");
+      setErrorMessage(actionMessage(error, "Could not add the product."));
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   };
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5">
+    <form
+      onSubmit={(event) => {
+        if (submitting.current) {
+          event.preventDefault();
+          return;
+        }
+        submitting.current = true;
+        void form.handleSubmit(onSubmit, () => {
+          submitting.current = false;
+        })(event);
+      }}
+      className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5"
+    >
       {errorMessage ? (
         <div className="rounded-md border border-red-500 bg-red-500/10 p-3 text-sm text-red-400">{errorMessage}</div>
       ) : null}
@@ -96,7 +116,7 @@ export default function ProductForm({ canEditCost = false }: { canEditCost?: boo
         <Label className="text-zinc-600">Photo</Label>
         <Input type="file" accept="image/*" onChange={(event) => setImage(event.target.files?.[0] || null)} />
       </div>
-      <Button type="submit" className="w-full" disabled={pending}>{pending ? "Saving..." : saved ? "Saved" : "Add product"}</Button>
+      <Button type="submit" className="w-full" disabled={pending}>{pending ? "Adding product…" : saved ? "Product added" : "Add product"}</Button>
     </form>
   );
 }

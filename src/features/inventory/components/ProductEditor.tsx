@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { updateProductAction, deleteProductAction } from "@/features/inventory/actions";
+import { actionMessage } from "@/lib/action-message";
 import { readStockQueue, writeStockQueue } from "@/features/inventory/offline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +30,9 @@ export default function ProductEditor({ product, onStock, canEdit = false, canEd
   const [shownStock, setShownStock] = useState(product.stock);
   const [addAmount, setAddAmount] = useState("");
   const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const busy = useRef(false);
+  const router = useRouter();
 
   return (
     <div className="flex flex-1 items-start justify-between gap-3">
@@ -49,30 +54,38 @@ export default function ProductEditor({ product, onStock, canEdit = false, canEd
           className="mt-2 flex items-center gap-2"
           onSubmit={async (event) => {
             event.preventDefault();
+            if (busy.current) return;
             const amount = Number(addAmount);
             if (!Number.isInteger(amount) || amount < 1) {
               setErrorMessage("Enter how many you added");
               return;
             }
             const next = shownStock + amount;
+            busy.current = true;
             setErrorMessage("");
             setAdding(true);
-            setShownStock(next);
-            onStock?.(next);
             try {
               const formData = new FormData();
               formData.set("id", product.id);
               formData.set("name", product.name);
               formData.set("price", String(product.price));
+              if (product.cost_price != null) formData.set("cost_price", String(product.cost_price));
               formData.set("stock", String(next));
               formData.set("description", product.description || "");
-              await updateProductAction(formData);
+              formData.set("category", product.category || "");
+              formData.set("low_stock_at", String(product.low_stock_at));
+              const result = await updateProductAction(formData);
+              if (!result.ok) {
+                setErrorMessage(result.message);
+                return;
+              }
+              setShownStock(next);
+              onStock?.(next);
               setAddAmount("");
             } catch (error: unknown) {
-              setShownStock(shownStock);
-              onStock?.(shownStock);
-              setErrorMessage(error instanceof Error ? error.message : "Could not add stock");
+              setErrorMessage(actionMessage(error, "Could not add stock."));
             } finally {
+              busy.current = false;
               setAdding(false);
             }
           }}
@@ -84,8 +97,8 @@ export default function ProductEditor({ product, onStock, canEdit = false, canEd
             placeholder="Qty"
             className="h-9 w-16 rounded-lg border border-zinc-300 bg-white px-2 text-sm text-zinc-950 outline-none"
           />
-          <button type="submit" disabled={adding} className="h-9 rounded-lg bg-white px-3 text-xs font-semibold text-zinc-950">
-            {adding ? "..." : "Add"}
+          <button type="submit" disabled={adding || deleting || saving} className="h-9 rounded-lg bg-white px-3 text-xs font-semibold text-zinc-950">
+            {adding ? "Adding…" : "Add"}
           </button>
         </form> : null}
       </div>
@@ -94,15 +107,18 @@ export default function ProductEditor({ product, onStock, canEdit = false, canEd
           <form
             className="space-y-2"
             action={async (formData) => {
+              if (busy.current) return;
+              busy.current = true;
               setErrorMessage("");
               setNotice("");
               setSaved(false);
               setSaving(true);
               const stock = Number(formData.get("stock") || 0);
-              setShownStock(stock);
-              onStock?.(stock);
               const saveLocally = () => {
-                if (stock < 0 || !Number.isInteger(stock)) throw new Error("Stock must be a whole number");
+                if (stock < 0 || !Number.isInteger(stock)) {
+                  setErrorMessage("Stock must be a whole number");
+                  return false;
+                }
                 const queue = readStockQueue().filter((item) => item.productId !== product.id);
                 writeStockQueue([...queue, {
                   id: crypto.randomUUID(),
@@ -113,26 +129,38 @@ export default function ProductEditor({ product, onStock, canEdit = false, canEd
                   description: String(formData.get("description") || ""),
                 }]);
                 setShownStock(stock);
+                onStock?.(stock);
                 setNotice("Saved on this phone. It will send when the network returns.");
                 setOpen(false);
+                return true;
               };
               try {
                 if (!navigator.onLine) {
                   saveLocally();
                   return;
                 }
-                await updateProductAction(formData);
+                const result = await updateProductAction(formData);
+                if (!result.ok) {
+                  if (!navigator.onLine || /failed to fetch|network/i.test(result.message)) {
+                    saveLocally();
+                    return;
+                  }
+                  setErrorMessage(result.message);
+                  return;
+                }
                 setShownStock(stock);
+                onStock?.(stock);
                 setSaved(true);
                 window.setTimeout(() => setSaved(false), 2000);
               } catch (error: unknown) {
-                const message = error instanceof Error ? error.message : "Could not update product.";
-                if (!navigator.onLine || /fetch|network|business first|failed/i.test(message)) {
+                const message = actionMessage(error, "Could not update the product.");
+                if (!navigator.onLine || /failed to fetch|network/i.test(message)) {
                   saveLocally();
                   return;
                 }
                 setErrorMessage(message);
               } finally {
+                busy.current = false;
                 setSaving(false);
               }
             }}
@@ -164,13 +192,40 @@ export default function ProductEditor({ product, onStock, canEdit = false, canEd
               <Label className="text-xs text-zinc-400">Replace photo</Label>
               <Input name="image" type="file" accept="image/*" />
             </div>
-            <Button type="submit" className="h-9 w-full bg-[#635BFF] text-white" disabled={saving}>{saving ? "Saving..." : saved ? "Saved" : "Save"}</Button>
+            <Button type="submit" className="h-9 w-full bg-[#635BFF] text-white" disabled={saving || deleting || adding}>{saving ? "Saving product…" : saved ? "Saved" : "Save"}</Button>
           </form>
           {canEdit ? (
-            <form action={deleteProductAction}>
-              <input type="hidden" name="id" value={product.id} />
-              <Button type="submit" className="h-9 w-full bg-white text-red-600 hover:bg-zinc-200">Delete product</Button>
-            </form>
+            <Button
+              type="button"
+              className="h-9 w-full bg-white text-red-600 hover:bg-zinc-200"
+              disabled={saving || deleting}
+              onClick={async () => {
+                if (busy.current) return;
+                busy.current = true;
+                setDeleting(true);
+                setErrorMessage("");
+                setNotice("");
+                try {
+                  const formData = new FormData();
+                  formData.set("id", product.id);
+                  const result = await deleteProductAction(formData);
+                  if (!result.ok) {
+                    setErrorMessage(result.message);
+                    return;
+                  }
+                  setNotice("Product deleted.");
+                  setOpen(false);
+                  router.refresh();
+                } catch (error: unknown) {
+                  setErrorMessage(actionMessage(error, "Could not delete the product."));
+                } finally {
+                  busy.current = false;
+                  setDeleting(false);
+                }
+              }}
+            >
+              {deleting ? "Deleting product…" : "Delete product"}
+            </Button>
           ) : null}
         </div>
       ) : null}

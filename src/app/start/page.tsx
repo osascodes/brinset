@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Store, UserRound } from "lucide-react";
-import { logoutAction } from "@/features/auth/actions";
+import SignOutButton from "@/features/auth/components/SignOutButton";
 import { loadMyAccess, readSelectedBusinessId } from "@/features/staff/access";
 import { accessDestination } from "@/features/staff/status";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -42,11 +42,9 @@ export default async function StartPage() {
             </span>
           </Link>
         </div>
-        <form action={logoutAction} className="mt-8 text-center">
-          <button type="submit" className="text-sm text-zinc-400 hover:text-zinc-700">
-            Signed in with the wrong account? Log out
-          </button>
-        </form>
+        <div className="mt-8 text-center">
+          <SignOutButton idle="Signed in with the wrong account? Log out" className="text-sm text-zinc-400 hover:text-zinc-700" />
+        </div>
       </div>
     </main>
   );

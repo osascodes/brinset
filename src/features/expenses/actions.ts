@@ -7,20 +7,26 @@ import { revalidatePath } from "next/cache";
 
 const categories = ["Stock", "Rent", "Transport", "Ads", "Other"];
 
-export async function createExpenseAction(formData: FormData) {
+type ExpenseResult = { ok: true } | { ok: false; message: string };
+
+function fail(message: string): ExpenseResult {
+  return { ok: false, message };
+}
+
+export async function createExpenseAction(formData: FormData): Promise<ExpenseResult> {
   const title = String(formData.get("title") || "").trim();
   const category = String(formData.get("category") || "Other");
   const amount = Number(formData.get("amount") || 0);
 
-  if (title.length < 2) throw new Error("Expense name is required");
-  if (!categories.includes(category)) throw new Error("Pick a category");
-  if (amount <= 0) throw new Error("Amount must be greater than 0");
+  if (title.length < 2) return fail("Expense name is required");
+  if (!categories.includes(category)) return fail("Pick a category");
+  if (amount <= 0) return fail("Amount must be greater than 0");
 
   const business = await getCurrentBusiness();
-  if (!business) throw new Error("Create your business first");
+  if (!business) return fail("Create your business first");
   const blocked = await refuseInactiveAccess(business.id);
-  if (blocked) throw new Error(blocked);
-  if (business.role !== "owner") throw new Error("Only the owner can record expenses");
+  if (blocked) return fail(blocked);
+  if (business.role !== "owner") return fail("Only the owner can record expenses");
 
   const supabase = await createServerSupabase();
   const { error } = await supabase.from("expenses").insert({
@@ -29,9 +35,10 @@ export async function createExpenseAction(formData: FormData) {
     category,
     amount,
   });
-  if (error) throw new Error(error.message);
+  if (error) return fail(error.message || "Could not save the expense.");
   revalidatePath("/expenses");
   revalidatePath("/dashboard");
+  return { ok: true };
 }
 
 export async function deleteExpenseAction(formData: FormData) {
@@ -44,7 +51,7 @@ export async function deleteExpenseAction(formData: FormData) {
   if (business.role !== "owner") return { error: "Only the owner can remove a cost" };
   const supabase = await createServerSupabase();
   const { error } = await supabase.from("expenses").delete().eq("id", id).eq("business_id", business.id);
-  if (error) return { error: error.message };
+  if (error) return { error: error.message || "Could not remove the cost." };
   revalidatePath("/expenses");
   revalidatePath("/dashboard");
   return { error: "" };

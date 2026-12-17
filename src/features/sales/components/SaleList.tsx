@@ -2,10 +2,11 @@
 import CtaArrow from "@/components/CtaArrow";
 
 import { formatLagosDateTime } from "@/lib/dates";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import {  } from "lucide-react";
 import { voidSaleAction } from "@/features/sales/actions";
+import { actionMessage } from "@/lib/action-message";
+import { toast } from "@/components/Toast";
 
 type SaleItem = { name: string; quantity: number; price: number };
 type Sale = {
@@ -47,6 +48,7 @@ export default function SaleList({ sales, todayOnly = false, canVoid = false }: 
   const [items, setItems] = useState(sales);
   const [pendingId, setPendingId] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const submitting = useRef(false);
 
   const filtered = useMemo(() => {
     const value = query.trim().toLowerCase();
@@ -140,6 +142,8 @@ export default function SaleList({ sales, todayOnly = false, canVoid = false }: 
             className="w-full max-w-md rounded-2xl bg-white p-5"
             onSubmit={async (event) => {
               event.preventDefault();
+              if (submitting.current) return;
+              submitting.current = true;
               setErrorMessage("");
               setPendingId(voiding.id);
               try {
@@ -147,13 +151,18 @@ export default function SaleList({ sales, todayOnly = false, canVoid = false }: 
                 formData.set("id", voiding.id);
                 formData.set("reason", reason);
                 const result = await voidSaleAction(formData);
-                if (result?.error) throw new Error(result.error);
+                if (result?.error) {
+                  setErrorMessage(result.error);
+                  return;
+                }
                 setItems((current) => current.map((item) => item.id === voiding.id ? { ...item, voided: true, voidReason: reason, unpaid: false } : item));
+                toast("Sale voided.");
                 setVoiding(null);
                 setReason("");
               } catch (error: unknown) {
-                setErrorMessage(error instanceof Error ? error.message : "Could not void the sale");
+                setErrorMessage(actionMessage(error, "Could not void the sale."));
               } finally {
+                submitting.current = false;
                 setPendingId("");
               }
             }}
@@ -164,8 +173,8 @@ export default function SaleList({ sales, todayOnly = false, canVoid = false }: 
             <textarea value={reason} onChange={(event) => setReason(event.target.value)} required className="mt-1 h-24 w-full rounded-lg border border-zinc-200 p-3 text-sm" placeholder="Why is this sale being voided?" />
             {errorMessage ? <p className="mt-2 text-sm text-red-500">{errorMessage}</p> : null}
             <div className="mt-4 flex gap-2">
-              <button type="button" onClick={() => setVoiding(null)} className="h-10 flex-1 rounded-lg border border-zinc-200 text-sm font-medium">Cancel</button>
-              <button type="submit" disabled={pendingId === voiding.id || !reason.trim()} className="h-10 flex-1 rounded-lg bg-rose-600 text-sm font-semibold text-white disabled:opacity-60">{pendingId === voiding.id ? "Voiding..." : "Void sale"}</button>
+              <button type="button" onClick={() => { if (!pendingId) setVoiding(null); }} disabled={pendingId === voiding.id} className="h-10 flex-1 rounded-lg border border-zinc-200 text-sm font-medium disabled:opacity-60">Cancel</button>
+              <button type="submit" disabled={pendingId === voiding.id || !reason.trim()} className="h-10 flex-1 rounded-lg bg-rose-600 text-sm font-semibold text-white disabled:opacity-60">{pendingId === voiding.id ? "Voiding sale…" : "Void sale"}</button>
             </div>
           </form>
         </div>

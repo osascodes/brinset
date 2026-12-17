@@ -3,10 +3,11 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { onboardingSchema } from "@/features/business/schema";
 import { createBusinessAction } from "@/features/business/actions";
+import { actionMessage, isNextRedirect } from "@/lib/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,6 +31,7 @@ function previewSlug(name: string) {
 export default function OnboardingPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const submitting = useRef(false);
 
   const form = useForm<FormData>({
     resolver: zodResolver(onboardingSchema),
@@ -39,6 +41,8 @@ export default function OnboardingPage() {
   const slug = previewSlug(name);
 
   const onSubmit = async (data: FormData) => {
+    if (submitting.current) return;
+    submitting.current = true;
     setErrorMessage("");
     setPending(true);
     try {
@@ -46,9 +50,16 @@ export default function OnboardingPage() {
       formData.append("name", data.name);
       formData.append("phone", data.phone);
       formData.append("category", data.category);
-      await createBusinessAction(formData);
+      const result = await createBusinessAction(formData);
+      if (result?.ok === false) {
+        setErrorMessage(result.message);
+        submitting.current = false;
+        setPending(false);
+      }
     } catch (error: unknown) {
-      setErrorMessage(error instanceof Error ? error.message : "Could not save business.");
+      if (isNextRedirect(error)) return;
+      setErrorMessage(actionMessage(error, "Could not create the shop. Try again."));
+      submitting.current = false;
       setPending(false);
     }
   };
@@ -103,7 +114,7 @@ export default function OnboardingPage() {
             </select>
           </div>
           <Button type="submit" className="h-11 w-full bg-[#635BFF] text-white hover:bg-[#635BFF]/90" disabled={pending}>
-            {pending ? "Saving..." : "Continue to dashboard"}
+            {pending ? "Creating shop…" : "Continue to dashboard"}
           </Button>
         </form>
       </div>

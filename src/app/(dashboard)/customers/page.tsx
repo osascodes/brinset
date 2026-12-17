@@ -4,7 +4,6 @@ import { getCustomers, getArchivedCustomers } from "@/features/customers/queries
 import CustomerForm from "@/features/customers/components/CustomerForm";
 import CustomerList from "@/features/customers/components/CustomerList";
 import SavedList from "@/components/SavedList";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 export default async function CustomersPage() {
@@ -45,21 +44,7 @@ export default async function CustomersPage() {
               <CustomerForm />
             </div>
           </div>
-          <CustomerList customers={customers} />
-          {archived.length > 0 ? (
-            <div className="lg:col-start-2">
-              <h2 className="text-sm font-semibold text-zinc-950">Archived</h2>
-              <p className="mt-1 text-sm text-zinc-500">Hidden from new sales and debts. Their records stay available.</p>
-              <div className="mt-3 space-y-2">
-                {archived.map((customer) => (
-                  <Link key={customer.id} href={`/customers/${customer.id}`} className="block rounded-2xl border border-zinc-200 bg-white px-4 py-3">
-                    <p className="font-semibold text-zinc-950">{customer.name}</p>
-                    <p className="mt-1 text-sm text-zinc-500">{customer.phone || "No phone"}</p>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          ) : null}
+          <CustomerList customers={customers} archived={archived} showArchived={business.role === "owner"} />
         </div>
       </main>
     </>

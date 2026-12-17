@@ -13,12 +13,9 @@ export default async function BillingCallbackPage({
   if (!reference) {
     errorMessage = "Payment reference is missing.";
   } else {
-    try {
-      const result = await confirmPlanPaymentAction(reference);
-      plan = result.plan;
-    } catch (error: unknown) {
-      errorMessage = error instanceof Error ? error.message : "Could not confirm payment";
-    }
+    const result = await confirmPlanPaymentAction(reference);
+    if (!result.ok) errorMessage = result.message;
+    else plan = result.plan;
   }
 
   return (

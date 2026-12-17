@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { changeStaffAccessAction, resendStaffInviteAction } from "@/features/staff/actions";
 import { staffActions, staffMembershipStatus, type RosterStatus } from "@/features/staff/status";
@@ -67,22 +67,67 @@ export default function StaffCards({
   const [message, setMessage] = useState("");
   const [pendingId, setPendingId] = useState("");
   const [confirm, setConfirm] = useState<{ member: StaffMember; action: "pause" | "resume" | "revoke" } | null>(null);
+  const lock = useRef(false);
 
   const invites = members.filter((member) => !member.user_id);
   const team = members.filter((member) => member.user_id);
 
   async function commit(member: StaffMember, action: "pause" | "resume" | "revoke") {
-    if (pendingId) return;
+    if (lock.current) return;
+    lock.current = true;
     setPendingId(member.id);
-    const result = await changeStaffAccessAction(member.id, action);
-    setPendingId("");
-    if (!result.ok) {
-      toast(result.message, "error");
-      return;
+    try {
+      const result = await changeStaffAccessAction(member.id, action);
+      if (!result.ok) {
+        toast(result.message, "error");
+        return;
+      }
+      setConfirm(null);
+      toast(result.message);
+      router.refresh();
+    } catch {
+      toast("Could not update staff access. Try again.", "error");
+    } finally {
+      lock.current = false;
+      setPendingId("");
     }
-    setConfirm(null);
-    toast(result.message);
-    router.refresh();
+  }
+
+  async function resend(id: string) {
+    if (lock.current) return;
+    lock.current = true;
+    setPendingId(id);
+    setMessage("");
+    try {
+      const formData = new FormData();
+      formData.set("id", id);
+      const result = await resendStaffInviteAction(formData);
+      if (!result.ok) {
+        toast(result.message, "error");
+        setMessage(result.message);
+        return;
+      }
+      const text = result.emailSent ? "Invitation email sent." : "Invitation saved. The email was not sent.";
+      toast(text, result.emailSent ? "ok" : "error");
+      setMessage(text);
+    } catch {
+      toast("Could not send the invitation email.", "error");
+      setMessage("Could not send the invitation email.");
+    } finally {
+      lock.current = false;
+      setPendingId("");
+    }
+  }
+
+  async function copyCode(code: string, id: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(id);
+      window.setTimeout(() => setCopied((current) => current === id ? "" : current), 2000);
+    } catch {
+      setMessage("Could not copy the invite code.");
+      toast("Could not copy the invite code.", "error");
+    }
   }
 
   function renderMember(member: StaffMember) {
@@ -126,23 +171,19 @@ export default function StaffCards({
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {status === "pending" ? (
             <>
-              <button type="button" className={quietButton} onClick={() => { navigator.clipboard.writeText(member.invite_code || ""); setCopied(member.id); }}>
+              <button type="button" className={quietButton} onClick={() => void copyCode(member.invite_code || "", member.id)}>
                 {copied === member.id ? "Copied" : "Copy code"}
               </button>
               {emailConfigured ? (
-                <form className="sm:w-auto" action={async (formData) => {
-                  const result = await resendStaffInviteAction(formData);
-                  setMessage(result.emailSent ? "Invitation email sent." : result.emailError || "Email was not sent.");
-                }}>
-                  <input type="hidden" name="id" value={member.id} />
-                  <button type="submit" className={quietButton}>Resend email</button>
-                </form>
+                <button type="button" className={quietButton} disabled={Boolean(pendingId)} onClick={() => void resend(member.id)}>
+                  {busy ? "Sending email…" : "Resend email"}
+                </button>
               ) : null}
             </>
           ) : null}
-          {actions.resume ? <button type="button" className={primaryButton} disabled={busy} onClick={() => setConfirm({ member, action: "resume" })}>Resume access</button> : null}
-          {actions.pause ? <button type="button" className={quietButton} disabled={busy} onClick={() => setConfirm({ member, action: "pause" })}>Pause access</button> : null}
-          {actions.revoke ? <button type="button" className={dangerButton} disabled={busy} onClick={() => setConfirm({ member, action: "revoke" })}>Revoke access</button> : null}
+          {actions.resume ? <button type="button" className={primaryButton} disabled={Boolean(pendingId)} onClick={() => setConfirm({ member, action: "resume" })}>Resume access</button> : null}
+          {actions.pause ? <button type="button" className={quietButton} disabled={Boolean(pendingId)} onClick={() => setConfirm({ member, action: "pause" })}>Pause access</button> : null}
+          {actions.revoke ? <button type="button" className={dangerButton} disabled={Boolean(pendingId)} onClick={() => setConfirm({ member, action: "revoke" })}>Revoke access</button> : null}
           {actions.inviteAgain ? <button type="button" className={quietButton} onClick={() => onInviteAgain(member)}>Invite again</button> : null}
         </div>
       </article>

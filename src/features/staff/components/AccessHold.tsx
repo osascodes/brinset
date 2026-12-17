@@ -1,9 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { logoutAction } from "@/features/auth/actions";
 import { recheckAccessAction } from "@/features/staff/actions";
+import { actionMessage } from "@/lib/action-message";
 import AccessWatch from "./AccessWatch";
+
+function redirectDigest(error: unknown) {
+  return typeof error === "object" && error && "digest" in error ? String((error as { digest?: string }).digest) : "";
+}
 
 export default function AccessHold({
   mode,
@@ -16,8 +22,10 @@ export default function AccessHold({
   businessName: string;
   others: string[];
 }) {
-  const [pending, setPending] = useState(false);
-  const [note, setNote] = useState("");
+  const router = useRouter();
+  const [busy, setBusy] = useState<"check" | "signout" | null>(null);
+  const [note, setNote] = useState<{ tone: "warn" | "error"; text: string } | null>(null);
+  const flight = useRef(0);
   const paused = mode === "paused";
   const initial = businessName.trim().slice(0, 1).toUpperCase() || "B";
 
@@ -79,31 +87,69 @@ export default function AccessHold({
                 <button
                   type="button"
                   className="h-12 w-full rounded-xl bg-[#635BFF] text-sm font-semibold text-white hover:bg-[#5146ff] disabled:opacity-60"
-                  disabled={pending}
+                  disabled={busy !== null}
                   onClick={async () => {
-                    setPending(true);
-                    setNote("");
+                    if (busy) return;
+                    const ticket = flight.current + 1;
+                    flight.current = ticket;
+                    setBusy("check");
+                    setNote(null);
+                    let leaving = false;
                     try {
                       const result = await recheckAccessAction();
-                      if (result?.status === "paused") setNote("Still paused. Ask the owner to restore access.");
+                      if (flight.current !== ticket) return;
+                      if (!result.ok) {
+                        setNote({ tone: "error", text: result.message });
+                        return;
+                      }
+                      if ("destination" in result && result.destination) {
+                        leaving = true;
+                        router.replace(result.destination);
+                        return;
+                      }
+                      setNote({ tone: "warn", text: "Still paused. Ask the owner to restore access." });
                     } catch (error) {
-                      const digest = typeof error === "object" && error && "digest" in error ? String((error as { digest?: string }).digest) : "";
-                      if (!digest.startsWith("NEXT_REDIRECT")) setNote("Could not check access. Try again.");
+                      if (flight.current !== ticket) return;
+                      setNote({ tone: "error", text: actionMessage(error, "Could not check access. Try again.") });
                     } finally {
-                      setPending(false);
+                      if (flight.current === ticket && !leaving) setBusy(null);
                     }
                   }}
                 >
-                  {pending ? "Checking…" : "Check access again"}
+                  {busy === "check" ? "Checking…" : "Check access again"}
                 </button>
               ) : null}
-              <form action={logoutAction}>
-                <button type="submit" className="h-12 w-full rounded-xl border border-zinc-300 text-sm font-semibold text-zinc-800">
-                  Sign out
-                </button>
-              </form>
+              <button
+                type="button"
+                className="h-12 w-full rounded-xl border border-zinc-300 text-sm font-semibold text-zinc-800 disabled:opacity-60"
+                disabled={busy !== null}
+                onClick={async () => {
+                  if (busy) return;
+                  const ticket = flight.current + 1;
+                  flight.current = ticket;
+                  setBusy("signout");
+                  setNote(null);
+                  try {
+                    const result = await logoutAction();
+                    if (flight.current !== ticket) return;
+                    if (result?.ok === false) {
+                      setNote({ tone: "error", text: result.message });
+                      setBusy(null);
+                    }
+                  } catch (error) {
+                    if (redirectDigest(error).startsWith("NEXT_REDIRECT")) return;
+                    if (flight.current !== ticket) return;
+                    setNote({ tone: "error", text: actionMessage(error, "Could not sign out. Try again.") });
+                    setBusy(null);
+                  }
+                }}
+              >
+                {busy === "signout" ? "Signing out…" : "Sign out"}
+              </button>
             </div>
-            {note ? <p className="mt-3 text-center text-sm leading-5 text-amber-900 dark:text-[#f5c16c]" role="status">{note}</p> : null}
+            {note ? (
+              <p className={`mt-3 text-center text-sm leading-5 ${note.tone === "error" ? "text-rose-700" : "text-amber-900 dark:text-[#f5c16c]"}`} role="status">{note.text}</p>
+            ) : null}
             {paused ? <p className="mt-5 text-center text-sm leading-6 text-zinc-500">Please contact your business owner if you need assistance.</p> : null}
           </div>
         </section>

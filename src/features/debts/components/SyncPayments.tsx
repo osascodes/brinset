@@ -20,7 +20,8 @@ export default function SyncPayments() {
         formData.set("debt_id", payment.debtId);
         formData.set("payment", String(payment.payment));
         try {
-          await recordPaymentAction(formData);
+          const result = await recordPaymentAction(formData);
+          if (!result.ok) remaining.push(payment);
         } catch {
           remaining.push(payment);
         }

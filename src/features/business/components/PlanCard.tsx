@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { startPlanPaymentAction } from "@/features/billing/actions";
+import { actionMessage } from "@/lib/action-message";
 
 export default function PlanCard({
   plan,
@@ -12,21 +13,31 @@ export default function PlanCard({
 }) {
   const [errorMessage, setErrorMessage] = useState("");
   const [pending, setPending] = useState("");
+  const submitting = useRef(false);
   const daysLeft = trialEnds
     ? Math.max(0, Math.ceil((new Date(trialEnds).getTime() - Date.now()) / 86400000))
     : null;
   const label = plan === "pro" ? "Pro" : plan === "starter" ? "Starter" : "Free trial";
 
   const pay = async (next: "starter" | "pro") => {
+    if (submitting.current) return;
+    submitting.current = true;
     setErrorMessage("");
     setPending(next);
     try {
       const formData = new FormData();
       formData.set("plan", next);
-      const { url } = await startPlanPaymentAction(formData);
-      window.location.href = url;
+      const result = await startPlanPaymentAction(formData);
+      if (!result.ok) {
+        setErrorMessage(result.message);
+        submitting.current = false;
+        setPending("");
+        return;
+      }
+      window.location.href = result.url;
     } catch (error: unknown) {
-      setErrorMessage(error instanceof Error ? error.message : "Could not start payment");
+      setErrorMessage(actionMessage(error, "Could not start payment."));
+      submitting.current = false;
       setPending("");
     }
   };
@@ -44,10 +55,10 @@ export default function PlanCard({
       {errorMessage ? <p className="mt-3 text-sm text-red-400">{errorMessage}</p> : null}
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
         <button type="button" onClick={() => pay("starter")} disabled={pending !== ""} className="h-11 rounded-lg border border-zinc-300 text-sm font-semibold text-zinc-950">
-          {pending === "starter" ? "Opening Paystack..." : "Starter · ₦5,000"}
+          {pending === "starter" ? "Opening Paystack…" : "Starter · ₦5,000"}
         </button>
         <button type="button" onClick={() => pay("pro")} disabled={pending !== ""} className="h-11 rounded-lg bg-[#635BFF] text-sm font-semibold text-white">
-          {pending === "pro" ? "Opening Paystack..." : "Pro · ₦10,000"}
+          {pending === "pro" ? "Opening Paystack…" : "Pro · ₦10,000"}
         </button>
       </div>
     </div>

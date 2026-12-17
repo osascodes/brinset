@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { recordSaleAction } from "@/features/sales/actions";
+import { actionMessage } from "@/lib/action-message";
 import { toast } from "@/components/Toast";
 import { SALE_CUSTOMERS, SALE_PRODUCTS, readQueue, writeQueue } from "@/features/sales/offline";
 
@@ -151,7 +152,10 @@ export default function SaleForm({ products, customers = [], offlineMode = false
         return;
       }
       const result = await recordSaleAction(formData);
-      if (result?.error) throw new Error(result.error);
+      if (result?.error) {
+        setErrorMessage(`${result.error} If you did not change the sale, tap Record Sale again. If you change it, check Sales first in case the first attempt was recorded.`);
+        return;
+      }
       setLines([]);
       setDiscountValue(0);
       setPaymentMode("paid");
@@ -167,7 +171,7 @@ export default function SaleForm({ products, customers = [], offlineMode = false
       toast("Sale recorded successfully");
       router.refresh();
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Could not record sale.";
+      const message = actionMessage(error, "Could not record the sale.");
       setErrorMessage(`${message} If you did not change the sale, tap Record Sale again. If you change it, check Sales first in case the first attempt was recorded.`);
     } finally {
       submitting.current = false;
@@ -304,7 +308,7 @@ export default function SaleForm({ products, customers = [], offlineMode = false
       ) : null}
 
       <button type="submit" disabled={pending || lines.length === 0} className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#635BFF] text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50">
-        {pending ? "Recording..." : saved ? "Done" : offlineMode ? `Save offline · ₦${total.toLocaleString()}` : `Record Sale · ₦${total.toLocaleString()}`}
+        {pending ? "Recording sale…" : saved ? "Done" : offlineMode ? `Save offline · ₦${total.toLocaleString()}` : `Record Sale · ₦${total.toLocaleString()}`}
       </button>
     </form>
   );

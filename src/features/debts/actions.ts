@@ -6,39 +6,48 @@ import { refuseInactiveAccess } from "@/features/staff/access";
 import { revalidatePath } from "next/cache";
 import { matchCustomerForDebt } from "@/features/customers/rules";
 
-async function operableBusiness() {
-  const business = await getCurrentBusiness();
-  if (!business) throw new Error("Create your business first");
-  const blocked = await refuseInactiveAccess(business.id);
-  if (blocked) throw new Error(blocked);
-  return business;
+type DebtResult = { ok: true } | { ok: false; message: string };
+type CustomerDebtResult = { ok: true; id: string; name: string } | { ok: false; message: string };
+
+function fail(message: string): { ok: false; message: string } {
+  return { ok: false, message };
 }
 
-export async function createCustomerAction(formData: FormData) {
+async function operableBusiness() {
+  const business = await getCurrentBusiness();
+  if (!business) return fail("Create your business first");
+  const blocked = await refuseInactiveAccess(business.id);
+  if (blocked) return fail(blocked);
+  return { ok: true as const, business };
+}
+
+export async function createCustomerAction(formData: FormData): Promise<CustomerDebtResult> {
   const name = String(formData.get("name") || "").trim();
   const phone = String(formData.get("phone") || "").trim();
-  if (name.length < 2) throw new Error("Customer name is required");
+  if (name.length < 2) return fail("Customer name is required");
 
-  const business = await operableBusiness();
+  const access = await operableBusiness();
+  if (!access.ok) return access;
+  const business = access.business;
   const supabase = await createServerSupabase();
   const { data: rows, error: listError } = await supabase
     .from("customers")
     .select("id, name, phone, archived_at")
     .eq("business_id", business.id);
-  if (listError) throw new Error(listError.message);
+  if (listError) return fail(listError.message || "Could not look up customers.");
 
   const decision = matchCustomerForDebt(
     name,
     phone,
     (rows ?? []).map((row) => ({ id: row.id, name: row.name, phone: row.phone, archivedAt: row.archived_at })),
   );
-  if (decision.action === "reject") throw new Error(decision.message);
+  if (decision.action === "reject") return fail(decision.message);
   if (decision.action === "use") {
     const existing = (rows ?? []).find((row) => row.id === decision.id);
-    if (!existing) throw new Error("Customer not found");
+    if (!existing) return fail("Customer not found");
     revalidatePath("/debts");
     revalidatePath("/customers");
-    return { id: existing.id, name: existing.name };
+    return { ok: true, id: existing.id, name: existing.name };
   }
 
   const { data, error } = await supabase.from("customers").insert({
@@ -46,20 +55,22 @@ export async function createCustomerAction(formData: FormData) {
     name,
     phone: phone || null,
   }).select("id, name").single();
-  if (error) throw new Error(error.message);
+  if (error || !data) return fail(error?.message || "Could not save the customer.");
   revalidatePath("/debts");
   revalidatePath("/customers");
-  return data;
+  return { ok: true, id: data.id, name: data.name };
 }
 
-export async function createDebtAction(formData: FormData) {
+export async function createDebtAction(formData: FormData): Promise<DebtResult> {
   const customerId = String(formData.get("customer_id") || "");
   const amount = Number(formData.get("amount") || 0);
   const note = String(formData.get("note") || "").trim();
-  if (!customerId) throw new Error("Pick a customer");
-  if (amount <= 0) throw new Error("Amount must be greater than 0");
+  if (!customerId) return fail("Pick a customer");
+  if (amount <= 0) return fail("Amount must be greater than 0");
 
-  const business = await operableBusiness();
+  const access = await operableBusiness();
+  if (!access.ok) return access;
+  const business = access.business;
 
   const supabase = await createServerSupabase();
   const { data: customer, error: customerError } = await supabase
@@ -68,9 +79,9 @@ export async function createDebtAction(formData: FormData) {
     .eq("id", customerId)
     .eq("business_id", business.id)
     .maybeSingle();
-  if (customerError) throw new Error(customerError.message);
-  if (!customer) throw new Error("Customer not found");
-  if (customer.archived_at) throw new Error("This customer is archived.");
+  if (customerError) return fail(customerError.message || "Could not look up the customer.");
+  if (!customer) return fail("Customer not found");
+  if (customer.archived_at) return fail("This customer is archived.");
 
   const { error } = await supabase.from("debts").insert({
     business_id: business.id,
@@ -78,18 +89,21 @@ export async function createDebtAction(formData: FormData) {
     amount,
     note: note || null,
   });
-  if (error) throw new Error(error.message);
+  if (error) return fail(error.message || "Could not save the debt.");
   revalidatePath("/debts");
   revalidatePath("/dashboard");
+  return { ok: true };
 }
 
-export async function recordPaymentAction(formData: FormData) {
+export async function recordPaymentAction(formData: FormData): Promise<DebtResult> {
   const debtId = String(formData.get("debt_id") || "");
   const payment = Number(formData.get("payment") || 0);
-  if (!debtId) throw new Error("Missing debt");
-  if (payment <= 0) throw new Error("Payment must be greater than 0");
+  if (!debtId) return fail("Missing debt");
+  if (payment <= 0) return fail("Payment must be greater than 0");
 
-  const business = await operableBusiness();
+  const access = await operableBusiness();
+  if (!access.ok) return access;
+  const business = access.business;
 
   const supabase = await createServerSupabase();
   const { data: debt, error: readError } = await supabase
@@ -98,12 +112,13 @@ export async function recordPaymentAction(formData: FormData) {
     .eq("id", debtId)
     .eq("business_id", business.id)
     .maybeSingle();
-  if (readError) throw new Error(readError.message);
-  if (!debt) throw new Error("Debt not found");
+  if (readError) return fail(readError.message || "Could not read the debt.");
+  if (!debt) return fail("Debt not found");
 
   const { error } = await supabase.rpc("record_debt_payment", { p_debt_id: debt.id, p_amount: payment });
-  if (error) throw new Error(error.message);
+  if (error) return fail(error.message || "Could not record the payment.");
   revalidatePath("/debts");
   revalidatePath("/dashboard");
   revalidatePath("/activity");
+  return { ok: true };
 }

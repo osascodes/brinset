@@ -3,6 +3,7 @@ import { getCurrentBusiness } from "@/features/business/queries";
 import { getDayClose } from "@/features/sales/queries";
 import { resolveDayKey } from "@/lib/dates";
 import PrintReportButton from "@/features/sales/components/PrintReportButton";
+import CloseDateForm from "@/features/sales/components/CloseDateForm";
 import BackLink from "@/components/dashboard/BackLink";
 
 function money(value: number) {
@@ -38,10 +39,7 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
         <BackLink href="/dashboard" label="Home" />
         <h1 className="mt-3 text-2xl font-semibold text-zinc-950">Close of day</h1>
         <p className="mt-2 text-sm text-zinc-500">See what you sold, what you collected, and what is still owed.</p>
-        <form className="mt-5 flex items-center gap-2">
-          <input type="date" name="date" defaultValue={dateValue} className="h-11 rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-950" />
-          <button className="h-11 rounded-xl bg-[#635BFF] px-4 text-sm font-semibold text-white">View</button>
-        </form>
+        <CloseDateForm dateValue={dateValue} />
 
         {empty ? (
           <div className="mt-5 rounded-2xl border border-dashed border-zinc-200 p-6 text-sm text-zinc-500">No sales, payments, or expenses on this day.</div>

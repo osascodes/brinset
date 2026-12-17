@@ -1,10 +1,11 @@
 "use client";
 import CtaArrow from "@/components/CtaArrow";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell, Box, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Receipt, Scale, ShoppingBag, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
 import { logoutAction } from "@/features/auth/actions";
+import { actionMessage } from "@/lib/action-message";
 import { MerchantGuide } from "@/features/dashboard/components/MerchantWelcome";
 import DevPreview from "@/features/dashboard/components/DevPreview";
 
@@ -78,6 +79,8 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const [shareError, setShareError] = useState("");
+  const loggingOutRef = useRef(false);
 
   useEffect(() => {
     if (snapshot) {
@@ -109,7 +112,8 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
     const lines = [saved.name, "Today", ...saved.stats.map(([label, value]) => `${label}: ${value}`)];
     if (saved.needs?.length) lines.push("", "Orders", ...saved.needs.map((item) => `${item.title}: ${item.detail}`));
     if (saved.low?.length) lines.push("", "Low stock", ...saved.low.map((item) => `${item.name}: ${item.stock} left`));
-    window.open(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`, "_blank");
+    const opened = window.open(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`, "_blank");
+    setShareError(opened ? "" : "Could not open WhatsApp. Allow pop-ups and try again.");
   };
 
   const salesItems = (saved.today || []).map((sale) => ({
@@ -264,20 +268,29 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
                   type="button"
                   disabled={loggingOut}
                   onClick={async () => {
+                    if (loggingOutRef.current) return;
+                    loggingOutRef.current = true;
                     setLoggingOut(true);
                     setLogoutError("");
                     try {
-                      await logoutAction();
+                      const result = await logoutAction();
+                      if (result?.ok === false) {
+                        loggingOutRef.current = false;
+                        setLoggingOut(false);
+                        setLogoutError(result.message);
+                        return;
+                      }
                     } catch (error) {
                       const digest = typeof error === "object" && error && "digest" in error ? String(error.digest) : "";
                       if (digest.startsWith("NEXT_REDIRECT")) throw error;
+                      loggingOutRef.current = false;
                       setLoggingOut(false);
-                      setLogoutError(error instanceof Error ? error.message : "Could not log out. Try again.");
+                      setLogoutError(actionMessage(error, "Could not sign out. Try again."));
                     }
                   }}
                   className="h-11 flex-1 rounded-lg bg-rose-600 text-sm font-semibold text-white disabled:opacity-70"
                 >
-                  {loggingOut ? "Logging out..." : "Log out"}
+                  {loggingOut ? "Signing out…" : "Log out"}
                 </button>
               </div>
             </div>
@@ -301,6 +314,7 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
             <Store className="h-4 w-4 text-[#635BFF]" /> Open store
           </Link>
         </div>
+        {shareError ? <p className="mt-2 text-sm text-rose-600">{shareError}</p> : null}
 
         {guide ? <MerchantGuide hasProducts={guide.hasProducts} hasStorefront={guide.hasStorefront} hasStaff={guide.hasStaff} /> : null}
         {process.env.NODE_ENV === "development" ? <DevPreview shop={saved.name} /> : null}

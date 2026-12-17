@@ -23,7 +23,8 @@ export default function SyncStock() {
         formData.set("stock", String(item.stock));
         formData.set("description", item.description || "");
         try {
-          await updateProductAction(formData);
+          const result = await updateProductAction(formData);
+          if (!result.ok) remaining.push(item);
         } catch {
           remaining.push(item);
         }

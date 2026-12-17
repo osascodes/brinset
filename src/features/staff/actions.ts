@@ -4,10 +4,11 @@ import { cookies, headers } from "next/headers";
 import { randomInt } from "crypto";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { BUSINESS_COOKIE, businessCookieOptions } from "@/features/business/selection";
+import { BUSINESS_COOKIE, businessCookieOptions, parseBusinessId } from "@/features/business/selection";
 import { getCurrentBusiness } from "@/features/business/queries";
-import { loadMyAccess, readSelectedBusinessId } from "@/features/staff/access";
+import { readMyAccessFresh } from "@/features/staff/access";
 import { evaluateInviteAcceptance, inviteAcceptanceMessage } from "@/features/staff/invite";
+import { planStaffInvite, type StaffInviteRow } from "@/features/staff/invite-plan";
 import { accessDestination } from "@/features/staff/status";
 import { staffSchema } from "./schema";
 import { sendStaffInviteEmail } from "./email";
@@ -20,49 +21,87 @@ function inviteCode() {
   return Array.from({ length: 8 }, () => inviteAlphabet[randomInt(inviteAlphabet.length)]).join("");
 }
 
-export async function createStaffAction(formData: FormData) {
+type InviteRecord = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  invite_code: string;
+  invite_expires_at: string | null;
+};
+
+export type StaffInviteResult =
+  | ({ ok: true; emailSent: boolean; emailError: string } & InviteRecord)
+  | { ok: false; message: string };
+
+type StaffRosterRow = StaffInviteRow & {
+  name?: string | null;
+  role?: string | null;
+  invite_code?: string | null;
+};
+
+const inviteSelect = "id, name, email, role, invite_code, invite_expires_at, user_id, active, invite_revoked_at";
+
+async function staffRows(businessId: string) {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from("staff_members")
+    .select(inviteSelect)
+    .eq("business_id", businessId);
+  return { rows: (data ?? []) as StaffRosterRow[], error };
+}
+
+function asInvite(row: StaffRosterRow): InviteRecord | null {
+  if (!row.name || !row.email || !row.role || !row.invite_code) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role,
+    invite_code: row.invite_code,
+    invite_expires_at: row.invite_expires_at ?? null,
+  };
+}
+
+export async function createStaffAction(formData: FormData): Promise<StaffInviteResult> {
   const parsed = staffSchema.safeParse({
     name: formData.get("name"),
     phone: formData.get("phone"),
     email: formData.get("email"),
     role: formData.get("role"),
   });
-  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message || "Invalid staff");
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message || "Check the staff details and try again." };
 
   const business = await getCurrentBusiness();
-  if (!business || business.role !== "owner") throw new Error("Only the owner can add staff");
+  if (!business || business.role !== "owner") return { ok: false, message: "Only the owner can add staff." };
 
   const supabase = await createServerSupabase();
-  const email = parsed.data.email.toLowerCase();
-  const { data: linked } = await supabase
-    .from("staff_members")
-    .select("id, active, invite_revoked_at, user_id")
-    .eq("business_id", business.id)
-    .ilike("email", email)
-    .not("user_id", "is", null);
-  const current = (linked ?? []).find((row) => !row.invite_revoked_at);
-  if (current?.active) throw new Error("This person already has access.");
-  if (current) throw new Error("This person's access is paused. Resume their access instead of sending a new invitation.");
+  const email = parsed.data.email.trim().toLowerCase();
+  const loaded = await staffRows(business.id);
+  if (loaded.error) return { ok: false, message: "Could not check existing staff. Try again." };
 
-  const { data: existing } = await supabase
-    .from("staff_members")
-    .select("id, name, email, role, invite_code, invite_expires_at, invite_revoked_at")
-    .eq("business_id", business.id)
-    .eq("email", email)
-    .is("user_id", null)
-    .eq("active", true)
-    .is("invite_revoked_at", null)
-    .maybeSingle();
+  const plan = planStaffInvite(loaded.rows, email);
+  if (plan.action === "reject") return { ok: false, message: plan.message };
 
-  const expired = existing?.invite_expires_at && new Date(existing.invite_expires_at).getTime() <= Date.now();
-  if (existing && expired) {
-    await supabase.from("staff_members").update({ active: false, invite_revoked_at: new Date().toISOString() }).eq("id", existing.id).eq("business_id", business.id);
-  }
-  let invite: { id: string; name: string; email: string; role: string; invite_code: string; invite_expires_at: string | null } | null =
-    existing && !expired ? existing : null;
-  if (!invite) {
-    let lastError = "Could not create invite";
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+  let invite: InviteRecord | null = null;
+  if (plan.action === "reuse") {
+    const reused = loaded.rows.find((row) => row.id === plan.id);
+    invite = reused ? asInvite(reused) : null;
+    if (!invite) return { ok: false, message: "Could not create the invitation. Try again." };
+  } else {
+    if (plan.retireId) {
+      const { error: retireError } = await supabase
+        .from("staff_members")
+        .update({ active: false, invite_revoked_at: new Date().toISOString() })
+        .eq("id", plan.retireId)
+        .eq("business_id", business.id)
+        .is("user_id", null)
+        .eq("active", true)
+        .is("invite_revoked_at", null);
+      if (retireError) return { ok: false, message: "Could not replace the expired invitation. Try again." };
+    }
+
+    for (let attempt = 0; attempt < 3 && !invite; attempt += 1) {
       const code = inviteCode();
       const { data, error } = await supabase
         .from("staff_members")
@@ -80,30 +119,28 @@ export async function createStaffAction(formData: FormData) {
         invite = data;
         break;
       }
-      lastError = error?.message || lastError;
-      if (error?.code === "23505") {
-        const { data: reused } = await supabase
-          .from("staff_members")
-          .select("id, name, email, role, invite_code, invite_expires_at")
-          .eq("business_id", business.id)
-          .eq("email", email)
-          .is("user_id", null)
-          .eq("active", true)
-          .is("invite_revoked_at", null)
-          .maybeSingle();
-        if (reused) {
-          invite = reused;
-          break;
-        }
+      if (error?.code !== "23505") return { ok: false, message: "Could not create the invitation. Try again." };
+      const again = await staffRows(business.id);
+      if (again.error) return { ok: false, message: "Could not create the invitation. Try again." };
+      const next = planStaffInvite(again.rows, email);
+      if (next.action === "reject") return { ok: false, message: next.message };
+      if (next.action === "reuse") {
+        const reused = again.rows.find((row) => row.id === next.id);
+        invite = reused ? asInvite(reused) : null;
       }
-      if (error?.code !== "23505") throw new Error(lastError);
     }
   }
-  if (!invite) throw new Error("Could not create invite");
 
-  const delivery = await deliverInvite(invite);
+  if (!invite) return { ok: false, message: "Could not create the invitation. Try again." };
+
+  let delivery = { emailSent: false, emailError: "" };
+  try {
+    delivery = await deliverInvite(invite);
+  } catch {
+    delivery = { emailSent: false, emailError: "Could not send the invitation email." };
+  }
   revalidatePath("/staff");
-  return { ...invite, ...delivery };
+  return { ok: true, ...invite, ...delivery };
 }
 
 async function deliverInvite(invite: { id: string; name: string; email: string; role: string; invite_code: string; invite_expires_at: string | null }) {
@@ -128,10 +165,10 @@ async function deliverInvite(invite: { id: string; name: string; email: string; 
   return { emailSent: result.sent, emailError: result.error || "" };
 }
 
-export async function resendStaffInviteAction(formData: FormData) {
+export async function resendStaffInviteAction(formData: FormData): Promise<{ ok: true; emailSent: boolean; emailError: string } | { ok: false; message: string }> {
   const id = String(formData.get("id") || "");
   const business = await getCurrentBusiness();
-  if (!business || business.role !== "owner" || !id) throw new Error("Missing invite");
+  if (!business || business.role !== "owner" || !id) return { ok: false, message: "Missing invite." };
   const supabase = await createServerSupabase();
   const { data: invite, error } = await supabase
     .from("staff_members")
@@ -139,14 +176,20 @@ export async function resendStaffInviteAction(formData: FormData) {
     .eq("id", id)
     .eq("business_id", business.id)
     .is("user_id", null)
+    .eq("active", true)
+    .is("invite_revoked_at", null)
     .maybeSingle();
-  if (error || !invite) throw new Error("Invite not found");
+  if (error || !invite) return { ok: false, message: "Invite not found." };
   if (invite.invite_expires_at && new Date(invite.invite_expires_at).getTime() <= Date.now()) {
-    throw new Error("This invite has expired. Create a new one.");
+    return { ok: false, message: "This invite has expired. Create a new one." };
   }
-  const delivery = await deliverInvite(invite);
-  revalidatePath("/staff");
-  return { ...invite, ...delivery };
+  try {
+    const delivery = await deliverInvite(invite);
+    revalidatePath("/staff");
+    return { ok: true, ...delivery };
+  } catch {
+    return { ok: false, message: "Could not send the invitation email." };
+  }
 }
 
 const accessMessages = {
@@ -221,40 +264,55 @@ export async function changeStaffAccessAction(memberId: string, action: "pause" 
   return { ok: true as const, message: accessMessages[event] };
 }
 
-export async function recheckAccessAction() {
+async function readRecheck() {
   const supabase = await createServerSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const rows = await loadMyAccess();
-  const selected = await readSelectedBusinessId();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  if (!user) return { ok: true as const, destination: "/login" };
+  const rows = await readMyAccessFresh();
+  const store = await cookies();
+  const selected = parseBusinessId(store.get(BUSINESS_COOKIE)?.value);
   const dest = accessDestination(rows, "/access/paused", selected);
-  if (dest === "/dashboard") redirect("/dashboard?restored=1");
-  if (dest) redirect(dest);
-  if (!rows.some((row) => row.status === "paused")) redirect("/start");
-  return { status: "paused" as const };
+  if (dest === "/dashboard") return { ok: true as const, destination: "/dashboard?restored=1" };
+  if (dest) return { ok: true as const, destination: dest };
+  if (!rows.some((row) => row.status === "paused")) return { ok: true as const, destination: "/start" };
+  return { ok: true as const, status: "paused" as const };
 }
 
-export async function joinStaffAction(formData: FormData) {
+export async function recheckAccessAction() {
+  try {
+    return await readRecheck();
+  } catch {
+    try {
+      return await readRecheck();
+    } catch {
+      return { ok: false as const, message: "Could not check access. Try again." };
+    }
+  }
+}
+
+export async function joinStaffAction(formData: FormData): Promise<{ ok: false; message: string }> {
   const code = String(formData.get("code") || "").trim().toUpperCase();
   const email = String(formData.get("email") || "").trim().toLowerCase();
   const password = String(formData.get("password") || "");
   const name = String(formData.get("name") || "").trim();
-  if (!/^[A-Z0-9]{6,8}$/.test(code)) throw new Error("Enter the invite code");
-  if (!email.includes("@")) throw new Error("Enter the invited email");
-  if (password.length < 6) throw new Error("Password must be at least 6 characters");
+  const denied = (message: string) => ({ ok: false as const, message });
+  if (!/^[A-Z0-9]{6,8}$/.test(code)) return denied("Enter the invite code");
+  if (!email.includes("@")) return denied("Enter the invited email");
+  if (password.length < 6) return denied("Password must be at least 6 characters");
 
   const supabase = await createServerSupabase();
   const { data: valid, error: previewError } = await supabase.rpc("check_staff_invite", { p_code: code, p_email: email });
-  if (previewError) throw new Error(previewError.message);
-  if (!valid) throw new Error("Invite code or email is not valid. Use the email the owner invited.");
+  if (previewError) return denied(previewError.message || "Could not check this invite.");
+  if (!valid) return denied("Invite code or email is not valid. Use the email the owner invited.");
 
   const { data: created, error: signUpError } = await supabase.auth.signUp({
     email,
     password,
     options: { data: { full_name: name } },
   });
-  if (signUpError) throw new Error(signUpError.message);
-  if (!created.session) throw new Error("Turn off Confirm email in Supabase Auth, then try again.");
+  if (signUpError) return denied(signUpError.message || "Could not create the account.");
+  if (!created.session) return denied("Turn off Confirm email in Supabase Auth, then try again.");
   await supabase.auth.setSession({ access_token: created.session.access_token, refresh_token: created.session.refresh_token });
 
   let joined: string | null = null;
@@ -262,7 +320,7 @@ export async function joinStaffAction(formData: FormData) {
   if (!error && rpcJoined) {
     joined = rpcJoined;
   } else if (error && !/Could not find the function/i.test(error.message) && error.code !== "PGRST202") {
-    throw new Error(error.message);
+    return denied(error.message || "Could not join the shop.");
   } else {
     const admin = createAdminSupabase();
     const userId = created.user?.id;
@@ -301,7 +359,7 @@ export async function joinStaffAction(formData: FormData) {
         alreadyMember: Boolean(already && already.length),
       });
       const rejection = inviteAcceptanceMessage(decision);
-      if (rejection || !invite) throw new Error(rejection || "Invite code is not valid.");
+      if (rejection || !invite) return denied(rejection || "Invite code is not valid.");
       const { data: updated, error: adminError } = await admin
         .from("staff_members")
         .update({ user_id: userId, active: true })
@@ -312,14 +370,14 @@ export async function joinStaffAction(formData: FormData) {
         .select("id")
         .maybeSingle();
       if (adminError || !updated) {
-        throw new Error(error?.message || adminError?.message || "Could not link this login to the shop");
+        return denied(error?.message || adminError?.message || "Could not link this login to the shop");
       }
       joined = updated.id;
     } else {
-      throw new Error(error?.message || "Could not link this login to the shop");
+      return denied(error?.message || "Could not link this login to the shop");
     }
   }
-  if (!joined) throw new Error("Could not link this login to the shop");
+  if (!joined) return denied("Could not link this login to the shop");
   revalidatePath("/", "layout");
   const { data: linked } = await supabase
     .from("staff_members")

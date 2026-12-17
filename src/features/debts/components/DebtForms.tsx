@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createCustomerAction, createDebtAction, recordPaymentAction } from "@/features/debts/actions";
+import { actionMessage } from "@/lib/action-message";
 import { readDebtQueue, writeDebtQueue } from "@/features/debts/offline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,31 +13,39 @@ type Customer = { id: string; name: string; phone: string | null };
 export function DebtForm({ customers }: { customers: Customer[] }) {
   const [errorMessage, setErrorMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const [savingCustomer, setSavingCustomer] = useState(false);
   const [saved, setSaved] = useState(false);
   const [adding, setAdding] = useState(false);
   const [list, setList] = useState(customers);
   const [selected, setSelected] = useState("");
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const submitting = useRef(false);
 
   const addCustomer = async () => {
+    if (submitting.current) return;
+    submitting.current = true;
     setErrorMessage("");
-    setPending(true);
+    setSavingCustomer(true);
     try {
       const form = new FormData();
       form.set("name", newName);
       form.set("phone", newPhone);
       const created = await createCustomerAction(form);
-      if (!created?.id) throw new Error("Could not save customer.");
+      if (!created.ok) {
+        setErrorMessage(created.message);
+        return;
+      }
       setList((current) => current.some((item) => item.id === created.id) ? current : [...current, { id: created.id, name: created.name, phone: newPhone || null }]);
       setSelected(created.id);
       setNewName("");
       setNewPhone("");
       setAdding(false);
     } catch (error: unknown) {
-      setErrorMessage(error instanceof Error ? error.message : "Could not save customer.");
+      setErrorMessage(actionMessage(error, "Could not save the customer."));
     } finally {
-      setPending(false);
+      submitting.current = false;
+      setSavingCustomer(false);
     }
   };
 
@@ -44,16 +53,23 @@ export function DebtForm({ customers }: { customers: Customer[] }) {
     <form
       className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5"
       action={async (formData) => {
+        if (submitting.current) return;
+        submitting.current = true;
         setErrorMessage("");
         setSaved(false);
         setPending(true);
         try {
-          await createDebtAction(formData);
+          const result = await createDebtAction(formData);
+          if (!result.ok) {
+            setErrorMessage(result.message);
+            return;
+          }
           setSaved(true);
           window.setTimeout(() => setSaved(false), 2000);
         } catch (error: unknown) {
-          setErrorMessage(error instanceof Error ? error.message : "Could not save debt.");
+          setErrorMessage(actionMessage(error, "Could not save the debt."));
         } finally {
+          submitting.current = false;
           setPending(false);
         }
       }}
@@ -69,7 +85,7 @@ export function DebtForm({ customers }: { customers: Customer[] }) {
           <div className="space-y-2 rounded-xl border border-zinc-200 p-3">
             <Input value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="Enter customer name" />
             <Input value={newPhone} onChange={(event) => setNewPhone(event.target.value)} placeholder="Phone, optional" />
-            <Button type="button" onClick={addCustomer} className="h-9 w-full bg-[#635BFF] text-white" disabled={pending}>{pending ? "Saving..." : "Save customer"}</Button>
+            <Button type="button" onClick={addCustomer} className="h-9 w-full bg-[#635BFF] text-white" disabled={savingCustomer || pending}>{savingCustomer ? "Saving customer…" : "Save customer"}</Button>
           </div>
         ) : null}
         <select name="customer_id" required value={selected} onChange={(event) => setSelected(event.target.value)} className="h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-950">
@@ -87,46 +103,67 @@ export function DebtForm({ customers }: { customers: Customer[] }) {
         <Label className="text-zinc-600">Note</Label>
         <Input name="note" placeholder="Add a note" />
       </div>
-      <Button type="submit" className="w-full bg-[#635BFF] text-white" disabled={pending || list.length === 0}>{pending ? "Saving..." : saved ? "Debt recorded" : "Save debt"}</Button>
+      <Button type="submit" className="w-full bg-[#635BFF] text-white" disabled={pending || savingCustomer || list.length === 0}>{pending ? "Saving debt…" : saved ? "Debt recorded" : "Save debt"}</Button>
     </form>
   );
 }
 
 export function PaymentForm({ debtId, name = "Customer", balance, onPaid }: { debtId: string; name?: string; balance: number; onPaid?: (amount: number) => void }) {
   const [notice, setNotice] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [paid, setPaid] = useState(false);
+  const submitting = useRef(false);
 
   return (
     <form
       className="mt-3 flex flex-wrap items-center gap-2"
       action={async (formData) => {
+        if (submitting.current) return;
+        submitting.current = true;
         setNotice("");
+        setErrorMessage("");
+        setPaid(false);
         setPending(true);
         try {
           const payment = Number(formData.get("payment") || 0);
-          if (payment <= 0) throw new Error("Payment must be more than 0");
-          if (payment > balance) throw new Error("Payment is more than what is left");
-          setPaid(true);
-          onPaid?.(payment);
-          if (!navigator.onLine) {
-            writeDebtQueue([...readDebtQueue(), { id: crypto.randomUUID(), debtId, name, payment }]);
-            setNotice("Saved on this phone.");
+          if (payment <= 0) {
+            setErrorMessage("Payment must be more than 0");
             return;
           }
-          await recordPaymentAction(formData);
+          if (payment > balance) {
+            setErrorMessage("Payment is more than what is left");
+            return;
+          }
+          if (!navigator.onLine) {
+            writeDebtQueue([...readDebtQueue(), { id: crypto.randomUUID(), debtId, name, payment }]);
+            setPaid(true);
+            onPaid?.(payment);
+            setNotice("Saved on this phone.");
+            window.setTimeout(() => setPaid(false), 2000);
+            return;
+          }
+          const result = await recordPaymentAction(formData);
+          if (!result.ok) {
+            setErrorMessage(result.message);
+            return;
+          }
           setPaid(true);
+          onPaid?.(payment);
           window.setTimeout(() => setPaid(false), 2000);
         } catch (error: unknown) {
-          setNotice(error instanceof Error ? error.message : "Could not save payment.");
+          setPaid(false);
+          setErrorMessage(actionMessage(error, "Could not record the payment."));
         } finally {
+          submitting.current = false;
           setPending(false);
         }
       }}
     >
       <input type="hidden" name="debt_id" value={debtId} />
-      <Input name="payment" type="number" min="1" step="0.01" placeholder="Payment" className="h-9" />
-      <Button type="submit" className="h-9 bg-[#635BFF] text-white" disabled={balance <= 0 || pending}>{pending ? "Saving..." : paid ? "Payment recorded" : "Pay"}</Button>
+      <Input name="payment" type="number" min="1" step="0.01" placeholder="Payment" className="h-9" disabled={pending} />
+      <Button type="submit" className="h-9 bg-[#635BFF] text-white" disabled={balance <= 0 || pending}>{pending ? "Recording payment…" : paid ? "Payment recorded" : "Pay"}</Button>
+      {errorMessage ? <span className="text-xs text-rose-600">{errorMessage}</span> : null}
       {notice ? <span className="text-xs text-zinc-500">{notice}</span> : null}
     </form>
   );

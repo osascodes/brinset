@@ -37,7 +37,7 @@ export function mapAccessRows(data: unknown): AccessMembership[] {
   });
 }
 
-export const loadMyAccess = cache(async function loadMyAccess(): Promise<AccessMembership[]> {
+async function queryMyAccess(): Promise<AccessMembership[]> {
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return [];
@@ -70,7 +70,13 @@ export const loadMyAccess = cache(async function loadMyAccess(): Promise<AccessM
     });
   }
   return rows;
-});
+}
+
+export const loadMyAccess = cache(queryMyAccess);
+
+export function readMyAccessFresh() {
+  return queryMyAccess();
+}
 
 export const readSelectedBusinessId = cache(async function readSelectedBusinessId() {
   const store = await cookies();

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { joinStaffAction } from "@/features/staff/actions";
+import { actionMessage, isNextRedirect } from "@/lib/action-message";
 import AuthCard from "@/features/auth/components/AuthCard";
 import PasswordInput from "@/features/auth/components/PasswordInput";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ function JoinForm() {
   const [invite, setInvite] = useState<Invite | null>(null);
   const [checking, setChecking] = useState(false);
   const [inviteError, setInviteError] = useState("");
+  const submitting = useRef(false);
 
   useEffect(() => {
     if (code.length < 6) {
@@ -29,12 +31,14 @@ function JoinForm() {
       setChecking(false);
       return;
     }
+    let cancelled = false;
     setChecking(true);
     setInviteError("");
     const timer = setTimeout(async () => {
       try {
         const response = await fetch(`/api/staff-preview?code=${encodeURIComponent(code)}`);
         const result = await response.json();
+        if (cancelled) return;
         if (result.invite) {
           setInvite(result.invite);
           setInviteError("");
@@ -43,13 +47,17 @@ function JoinForm() {
           setInviteError(result.limited ? "Too many attempts. Try again shortly." : "This invite is invalid, expired, or already used.");
         }
       } catch {
+        if (cancelled) return;
         setInvite(null);
         setInviteError("Could not check this invite. Try again.");
       } finally {
-        setChecking(false);
+        if (!cancelled) setChecking(false);
       }
     }, 300);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [code]);
 
   return (
@@ -62,12 +70,21 @@ function JoinForm() {
       <form
         className="space-y-3"
         action={async (formData) => {
+          if (submitting.current) return;
+          submitting.current = true;
           setErrorMessage("");
           setPending(true);
           try {
-            await joinStaffAction(formData);
+            const result = await joinStaffAction(formData);
+            if (result?.ok === false) {
+              setErrorMessage(result.message);
+              submitting.current = false;
+              setPending(false);
+            }
           } catch (error: unknown) {
-            setErrorMessage(error instanceof Error ? error.message : "Could not join.");
+            if (isNextRedirect(error)) return;
+            setErrorMessage(actionMessage(error, "Could not join the shop. Try again."));
+            submitting.current = false;
             setPending(false);
           }
         }}
@@ -115,7 +132,7 @@ function JoinForm() {
           <PasswordInput name="password" placeholder="At least 8 characters" autoComplete="new-password" required />
         </div>
         <Button type="submit" className="h-11 w-full bg-[#635BFF] text-white hover:bg-[#635BFF]/90" disabled={pending || !invite}>
-          {pending ? "Joining..." : "Join shop"}
+          {pending ? "Joining shop…" : "Join shop"}
         </Button>
       </form>
       <p className="mt-3 text-center text-[12px] leading-5 text-zinc-400">
