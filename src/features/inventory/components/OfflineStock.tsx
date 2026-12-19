@@ -5,6 +5,7 @@ import { STOCK_SNAPSHOT, readStockQueue, readStockSnapshot, writeStockQueue, typ
 
 export default function OfflineStock({ products }: { products?: SavedProduct[] }) {
   const [saved, setSaved] = useState<SavedProduct[]>(products || []);
+  const [savedId, setSavedId] = useState("");
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [waiting, setWaiting] = useState(0);
@@ -61,6 +62,7 @@ export default function OfflineStock({ products }: { products?: SavedProduct[] }
               }]);
               setWaiting(readStockQueue().length);
               setErrorMessage("");
+              setSavedId(product.id);
               setNotice(`${product.name} saved on this phone.`);
             }}
           >
@@ -70,7 +72,7 @@ export default function OfflineStock({ products }: { products?: SavedProduct[] }
             </div>
             <div className="mt-3 flex gap-2">
               <input name="stock" type="number" min="0" step="1" defaultValue={product.stock} className="h-9 flex-1 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-950" />
-              <button type="submit" className="h-9 rounded-lg bg-white px-4 text-sm font-semibold text-zinc-950">Save</button>
+              <button type="submit" className="h-9 rounded-lg bg-white px-4 text-sm font-semibold text-zinc-950">{savedId === product.id ? "Saved" : "Save"}</button>
             </div>
           </form>
         ))

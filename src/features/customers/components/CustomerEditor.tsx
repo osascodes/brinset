@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { archiveCustomerAction, restoreCustomerAction, updateCustomerAction } from "@/features/customers/actions";
 import { actionMessage } from "@/lib/action-message";
 import { toast } from "@/components/Toast";
+import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,18 +16,23 @@ export default function CustomerEditor({
   customerId,
   name,
   phone,
+  owed,
+  whatsapp,
   archived,
   canManageArchive,
 }: {
   customerId: string;
   name: string;
   phone: string | null;
+  owed: number;
+  whatsapp: string | null;
   archived: boolean;
   canManageArchive: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [saved, setSaved] = useState("");
@@ -61,14 +67,40 @@ export default function CustomerEditor({
   };
 
   return (
-    <div className="mt-5 space-y-3">
+    <section className="mt-4 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight text-zinc-950">{name}</h1>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${archived ? "bg-zinc-100 text-zinc-600" : "bg-emerald-50 text-emerald-800"}`}>{archived ? "Archived" : "Active"}</span>
+          </div>
+          <p className="mt-1 text-sm text-zinc-500">{phone || "No phone"}</p>
+        </div>
+        {!archived && canManageArchive ? (
+          <div className="relative shrink-0">
+            <button type="button" aria-label="More customer actions" aria-expanded={menu} className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 text-zinc-600" onClick={() => setMenu((value) => !value)}>
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+            {menu ? (
+              <div className="absolute right-0 z-20 mt-2 w-44 rounded-xl border border-zinc-200 bg-white p-1 shadow-lg">
+                <button type="button" className="h-10 w-full rounded-lg px-3 text-left text-sm font-semibold text-rose-700 hover:bg-rose-50" onClick={() => { setMenu(false); setErrorMessage(""); setSaved(""); setConfirming(true); }}>Archive customer</button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      <div className="mt-4 rounded-xl bg-[#F4F4F9] px-4 py-3">
+        <p className="text-xs font-medium text-zinc-500">Outstanding</p>
+        <p className={`mt-1 text-2xl font-semibold ${owed > 0 ? "text-amber-700" : "text-emerald-700"}`}>{owed > 0 ? `₦${owed.toLocaleString()}` : "Nothing owed"}</p>
+      </div>
+      <div className="mt-4 space-y-3">
       {errorMessage ? <p className="text-sm text-red-600" role="alert">{errorMessage}</p> : null}
       {saved ? <p className="text-sm text-emerald-700" role="status">{saved}</p> : null}
       {archived ? (
         <p className="text-sm text-zinc-500">Archived customers stay on this page with their sales, debts, and payments. They are hidden from new sales and debts.</p>
       ) : editing ? (
         <form
-          className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4"
+          className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4"
           action={(formData) => run(updateCustomerAction, formData, "Customer updated.")}
         >
           <input type="hidden" name="id" value={customerId} />
@@ -86,15 +118,20 @@ export default function CustomerEditor({
           </div>
         </form>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" className="h-11" onClick={() => { setErrorMessage(""); setSaved(""); setEditing(true); }}>Edit details</Button>
-          {canManageArchive ? (
-            <Button type="button" variant="outline" className="h-11 text-rose-700" onClick={() => { setErrorMessage(""); setSaved(""); setConfirming(true); }}>Archive</Button>
-          ) : null}
+        <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+          {whatsapp ? (
+            <a href={whatsapp} target="_blank" rel="noreferrer" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#128C7E] text-sm font-semibold text-white">
+              <svg viewBox="0 0 24 24" className="h-4 w-4 fill-white" aria-hidden="true"><path d="M20.5 3.5A11 11 0 0 0 2.1 17.2L1 23l5.9-1.1A11 11 0 0 0 20.5 3.5zm-8.5 17a9.1 9.1 0 0 1-4.6-1.3l-.3-.2-3.5.7.7-3.4-.2-.3A9.1 9.1 0 1 1 12 20.5zm5-6.8c-.3-.1-1.6-.8-1.8-.9s-.4-.1-.6.1-.7.9-.8 1-.3.2-.6.1a7.4 7.4 0 0 1-2.2-1.4 8.2 8.2 0 0 1-1.5-1.9c-.2-.3 0-.4.1-.6l.4-.5.2-.3a.5.5 0 0 0 0-.5c0-.1-.6-1.4-.8-1.9s-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1.1 2.7 11.5 11.5 0 0 0 4.4 3.9 15 15 0 0 0 1.5.6 3.6 3.6 0 0 0 1.7.1 2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.6-.3z"/></svg>
+              WhatsApp
+            </a>
+          ) : (
+            <button type="button" disabled className="inline-flex h-12 items-center justify-center rounded-xl bg-zinc-100 text-sm font-semibold text-zinc-400">WhatsApp</button>
+          )}
+          <Button type="button" variant="outline" className="h-12" onClick={() => { setErrorMessage(""); setSaved(""); setMenu(false); setEditing(true); }}>Edit details</Button>
         </div>
       )}
       {archived && canManageArchive ? (
-        <Button type="button" className="h-11 bg-[#635BFF] text-white hover:bg-[#5146ff]" disabled={pending} onClick={() => { setErrorMessage(""); setSaved(""); setConfirming(true); }}>Restore customer</Button>
+        <Button type="button" className="h-11 bg-[#635BFF] text-white hover:bg-[#5146ff]" disabled={pending} onClick={() => { setErrorMessage(""); setSaved(""); setConfirming(true); }}>{pending ? "Restoring…" : "Restore customer"}</Button>
       ) : null}
       {confirming ? (
         <ArchiveConfirm
@@ -110,7 +147,8 @@ export default function CustomerEditor({
           }}
         />
       ) : null}
-    </div>
+      </div>
+    </section>
   );
 }
 

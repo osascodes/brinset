@@ -71,6 +71,8 @@ export default function StaffCards({
 
   const invites = members.filter((member) => !member.user_id);
   const team = members.filter((member) => member.user_id);
+  const [tab, setTab] = useState<"team" | "invitations">("team");
+  const pendingInvites = invites.filter((member) => staffMembershipStatus(member) === "pending").length;
 
   async function commit(member: StaffMember, action: "pause" | "resume" | "revoke") {
     if (lock.current) return;
@@ -190,27 +192,33 @@ export default function StaffCards({
     );
   }
 
+  const selected = "bg-white text-zinc-950 shadow-sm";
+  const idle = "text-zinc-500";
+  const shown = tab === "team" ? team : invites;
+
   return (
-    <div className="space-y-8">
-      {invites.length ? (
-        <section className="space-y-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-sm font-semibold text-zinc-950">Invitations</h2>
-            <span className="text-xs tabular-nums text-zinc-400">{invites.length}</span>
-          </div>
-          {invites.map(renderMember)}
-        </section>
-      ) : null}
-      {team.length ? (
-        <section className="space-y-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-sm font-semibold text-zinc-950">Team</h2>
-            <span className="text-xs tabular-nums text-zinc-400">{team.length}</span>
-          </div>
-          {team.map(renderMember)}
-        </section>
-      ) : null}
-      {!emailConfigured && invites.length ? <p className="text-xs leading-5 text-zinc-500">Email delivery is not configured. Share the invite code directly.</p> : null}
+    <div className="space-y-4">
+      <div role="tablist" aria-label="Staff" className="grid grid-cols-2 gap-1 rounded-2xl bg-zinc-100 p-1">
+        <button type="button" role="tab" aria-selected={tab === "team"} className={`h-11 rounded-xl text-sm font-semibold ${tab === "team" ? selected : idle}`} onClick={() => setTab("team")}>
+          Team <span className="tabular-nums">{team.length}</span>
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "invitations"} className={`h-11 rounded-xl text-sm font-semibold ${tab === "invitations" ? selected : idle}`} onClick={() => setTab("invitations")}>
+          Invitations <span className="tabular-nums">{pendingInvites}</span>
+        </button>
+      </div>
+      {shown.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-zinc-300 bg-white px-5 py-10 text-center">
+          <p className="font-semibold text-zinc-950">{tab === "team" ? "No team members yet" : "No pending invitations"}</p>
+          <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-zinc-500">
+            {tab === "team"
+              ? "People appear here after they join with an invitation."
+              : "Invite someone with their email. Pending invitations stay on this tab."}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">{shown.map(renderMember)}</div>
+      )}
+      {tab === "invitations" && !emailConfigured && invites.length ? <p className="text-xs leading-5 text-zinc-500">Email delivery is not configured. Share the invite code directly.</p> : null}
       {message ? <p className="text-sm text-zinc-600">{message}</p> : null}
       {confirm ? (
         <AccessDialog

@@ -3,7 +3,7 @@ import CtaArrow from "@/components/CtaArrow";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bell, Box, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Receipt, Scale, ShoppingBag, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
+import { Bell, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Package, Receipt, Scale, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
 import { logoutAction } from "@/features/auth/actions";
 import { actionMessage } from "@/lib/action-message";
 import { MerchantGuide } from "@/features/dashboard/components/MerchantWelcome";
@@ -39,12 +39,11 @@ const KEY = "brinset-home";
 
 // Upgrade 1 — Uniform soft lavender-gray (#F4F4F9) background with crisp #635BFF icons on all 6 KPI cards
 function getTone(label: string): { wrap: string; icon: string; Icon: typeof Receipt } {
-  if (label.startsWith("Expenses")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: Wallet };
-  if (label.startsWith("Net profit")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: TrendingUp };
-  if (label.startsWith("Low stock")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: Box };
-  if (label.startsWith("Orders")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: ShoppingBag };
-  if (label.startsWith("Debts") || label.startsWith("Outstanding")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: Scale };
-  // Sales today / Sales <date> and fallback
+  if (label.startsWith("Expenses")) return { wrap: "bg-[#F4F4F9]", icon: "text-amber-600", Icon: Receipt };
+  if (label.startsWith("Net profit")) return { wrap: "bg-[#F4F4F9]", icon: "text-emerald-600", Icon: TrendingUp };
+  if (label.startsWith("Low stock")) return { wrap: "bg-[#F4F4F9]", icon: "text-amber-600", Icon: Package };
+  if (label.startsWith("Orders")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: ClipboardList };
+  if (label.startsWith("Debts") || label.startsWith("Outstanding")) return { wrap: "bg-[#F4F4F9]", icon: "text-amber-600", Icon: Scale };
   return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: ShoppingCart };
 }
 

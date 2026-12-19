@@ -5,6 +5,8 @@ import { getCurrentBusiness } from "@/features/business/queries";
 import { getCustomerHistory } from "@/features/customers/history";
 import CustomerEditor from "@/features/customers/components/CustomerEditor";
 import CustomerHistoryTabs from "@/features/customers/components/CustomerHistoryTabs";
+import ActivityList from "@/features/activity/components/ActivityList";
+import { customerActivityItems } from "@/features/customers/activity";
 import { paymentRecordTitle } from "@/features/customers/rules";
 import { formatLagosDateTime } from "@/lib/dates";
 
@@ -16,29 +18,20 @@ export default async function CustomerHistoryPage({ params }: { params: Promise<
   if (!history) notFound();
 
   const archived = Boolean(history.customer.archived_at);
-  const phone = history.customer.phone?.replace(/\D/g, "").replace(/^0/, "234");
+  const digits = history.customer.phone?.replace(/\D/g, "") || "";
+  const whatsapp = digits ? `https://wa.me/${digits.replace(/^0/, "234")}` : null;
+  const activity = customerActivityItems({ sales: history.sales, debts: history.debts });
 
   return (
     <main className="px-4 py-8 md:px-8">
       <div className="mx-auto max-w-3xl">
         <BackLink href="/customers" label="Customers" />
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold text-zinc-950">{history.customer.name}</h1>
-          {archived ? <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-600">Archived</span> : null}
-        </div>
-        <p className="mt-1 text-sm text-zinc-400">{history.customer.phone || "No phone"}</p>
-        <div className="mt-4 flex items-center gap-3">
-          <p className={history.owed > 0 ? "text-sm text-amber-300" : "text-sm text-emerald-300"}>
-            {history.owed > 0 ? `Owes ₦${history.owed.toLocaleString()}` : "Nothing owed"}
-          </p>
-          {phone ? (
-            <a href={`https://wa.me/${phone}`} target="_blank" className="text-sm text-violet-300">WhatsApp</a>
-          ) : null}
-        </div>
         <CustomerEditor
           customerId={history.customer.id}
           name={history.customer.name}
           phone={history.customer.phone}
+          owed={history.owed}
+          whatsapp={whatsapp}
           archived={archived}
           canManageArchive={business.role === "owner"}
         />
@@ -107,6 +100,11 @@ export default async function CustomerHistoryPage({ params }: { params: Promise<
             </div>
           }
         />
+
+        <section className="mt-8">
+          <h2 className="text-lg font-semibold text-zinc-950">Activity</h2>
+          <ActivityList items={activity} empty="No activity for this customer yet." />
+        </section>
       </div>
     </main>
   );

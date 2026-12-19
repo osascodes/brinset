@@ -5,7 +5,8 @@ import { getCurrentBusiness } from "@/features/business/queries";
 import { getAnalytics } from "@/features/analytics/queries";
 import SavedStats from "@/features/analytics/components/SavedStats";
 import SalesOverview from "@/features/analytics/components/SalesOverview";
-import { BarChart2, Coins, Scale, Trophy, Wallet } from "lucide-react";
+import { BarChart2, CalendarRange, Receipt, Scale, TrendingUp, Wallet } from "lucide-react";
+import { analyticsSummaryGridClass } from "@/features/analytics/summary-layout";
 
 // Helper: compute a capped period-over-period % change.
 // Revenue/profit: green when positive, red when negative.
@@ -58,8 +59,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     {
       label: "Sales this week",
       value: analytics.weekSales,
-      tone: "from-[#635BFF]/15 to-[#635BFF]/5",
-      accent: "text-[#635BFF]",
+      tone: "text-[#635BFF]",
       Icon: BarChart2,
       pct: weekSalesPct,
       note: "",
@@ -69,9 +69,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     {
       label: "Sales this month",
       value: analytics.monthSales,
-      tone: "from-[#635BFF]/10 to-[#635BFF]/5",
-      accent: "text-[#635BFF]",
-      Icon: Wallet,
+      tone: "text-[#635BFF]",
+      Icon: CalendarRange,
       pct: monthSalesPct,
       note: "",
       pctColor: (v: number) => (v >= 0 ? "text-emerald-600" : "text-rose-600"),
@@ -80,9 +79,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     {
       label: "Net profit this week",
       value: left,
-      tone: left >= 0 ? "from-emerald-100 to-emerald-50" : "from-rose-100 to-rose-50",
-      accent: left >= 0 ? "text-emerald-600" : "text-rose-600",
-      Icon: Trophy,
+      tone: "text-emerald-600",
+      Icon: TrendingUp,
       pct: leftPct,
       note: "",
       pctColor: (v: number) => (v >= 0 ? "text-emerald-600" : "text-rose-600"),
@@ -91,9 +89,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     {
       label: "Expenses this week",
       value: analytics.weekCosts,
-      tone: "from-amber-100 to-amber-50",
-      accent: "text-amber-600",
-      Icon: Coins,
+      tone: "text-amber-600",
+      Icon: Receipt,
       pct: weekCostsPct,
       note: "",
       pctColor: (v: number) => (v <= 0 ? "text-emerald-600" : "text-rose-600"),
@@ -102,8 +99,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     {
       label: "Money collected this week",
       value: analytics.collectedThisWeek || 0,
-      tone: "from-emerald-50 to-emerald-100/40",
-      accent: "text-emerald-700",
+      tone: "text-[#635BFF]",
       Icon: Wallet,
       pct: collectedPct,
       note: "",
@@ -113,8 +109,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     {
       label: "Outstanding debts",
       value: analytics.outstandingDebts || 0,
-      tone: "from-amber-50 to-amber-100/50",
-      accent: "text-amber-700",
+      tone: "text-amber-600",
       Icon: Scale,
       pct: debtPct,
       note: "",
@@ -157,14 +152,15 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
         </div>
 
-        {/* Upgrade 4 — 4 summary cards with real period-over-period % indicators (natural case, matching mockup 1) */}
-        <div className="mt-5 grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <div className={analyticsSummaryGridClass}>
           {cards.map((card) => {
             const Icon = card.Icon;
             return (
-              <div key={card.label} className={`analytics-card min-w-0 rounded-2xl border border-zinc-100 bg-gradient-to-br p-4 dark:border-[#222222] dark:bg-[#0D0D0D] ${card.tone} dark:from-[#0D0D0D] dark:to-[#0D0D0D]`}>
-                <div className="flex items-start gap-1.5">
-                  <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${card.accent}`} />
+              <div key={card.label} className="analytics-card min-w-0 rounded-2xl border border-zinc-100 bg-[#F4F4F9] p-4 dark:border-[#222222] dark:bg-[#141414]">
+                <div className="flex items-center gap-2">
+                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80 shadow-sm dark:bg-[#0D0D0D] ${card.tone}`}>
+                    <Icon className="h-4 w-4" />
+                  </span>
                   <p className="analytics-heading text-xs font-medium leading-4 text-zinc-600 dark:text-[#A3A3A3]">{card.label}</p>
                 </div>
                 <p className="analytics-figure mt-2 break-words text-xl font-bold text-zinc-900 dark:text-white">₦{Number(card.value).toLocaleString()}</p>

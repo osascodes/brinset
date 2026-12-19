@@ -29,7 +29,8 @@ export default function ShareStoreLink({ name, slug }: { name: string; slug: str
 
   const share = () => {
     const url = `${window.location.origin}${path}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(`Shop at ${name}: ${url}`)}`, "_blank");
+    const opened = window.open(`https://wa.me/?text=${encodeURIComponent(`Shop at ${name}: ${url}`)}`, "_blank");
+    setErrorMessage(opened ? "" : "Could not open WhatsApp. Allow pop-ups and try again.");
   };
 
   return (

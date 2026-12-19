@@ -6,6 +6,7 @@ import { createStaffAction } from "@/features/staff/actions";
 import { staffRoles } from "@/features/staff/schema";
 import { actionMessage } from "@/lib/action-message";
 import { toast } from "@/components/Toast";
+import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,12 +44,6 @@ export default function StaffForm({
     if (draft) setInvite(null);
   }
 
-  const successText = invite
-    ? invite.emailSent
-      ? "Invitation sent. It appears under Pending invitations."
-      : "Invitation created. Share the code — the email was not sent."
-    : "";
-
   return (
     <div className="space-y-4">
       {draft ? (
@@ -80,7 +75,6 @@ export default function StaffForm({
               return;
             }
             setInvite(created);
-            toast(created.emailSent ? "Invitation sent." : "Invitation created. Share the code.");
             onInvited?.();
             router.refresh();
           } catch (error: unknown) {
@@ -117,7 +111,30 @@ export default function StaffForm({
         </Button>
       </form>
 
-      {successText ? <p className="text-sm text-emerald-600" role="status">{successText}</p> : null}
+      {invite ? (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center px-4 pb-24 pt-6 sm:p-6" role="presentation">
+          <button type="button" className="absolute inset-0 bg-zinc-950/50" aria-label="Close invitation confirmation" onClick={() => setInvite(null)} />
+          <div role="dialog" aria-modal="true" aria-labelledby="invite-sent-title" className="relative w-full max-w-[400px] rounded-3xl border border-zinc-200 bg-white p-5 shadow-xl sm:p-6">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+              <CheckCircle2 className="h-6 w-6" />
+            </div>
+            <h2 id="invite-sent-title" className="mt-4 text-lg font-semibold text-zinc-950">Invitation sent</h2>
+            <p className="mt-1 text-sm leading-6 text-zinc-600">
+              {invite.emailSent
+                ? `${invite.name} can join from the email sent to ${invite.email}.`
+                : "The invitation is ready. The email was not sent, so share the code directly."}
+            </p>
+            <div className="mt-4 rounded-2xl bg-[#F4F4F9] px-4 py-3 text-sm">
+              <p className="font-semibold text-zinc-950">{invite.name}</p>
+              <p className="mt-0.5 text-zinc-600">{invite.email}</p>
+              <p className="mt-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500">Role</p>
+              <p className="mt-0.5 font-medium text-zinc-950">{invite.role}</p>
+              {!invite.emailSent ? <p className="mt-2 font-mono tracking-[0.14em] text-zinc-950">{invite.invite_code}</p> : null}
+            </div>
+            <Button type="button" className="mt-5 h-12 w-full bg-[#635BFF] text-white hover:bg-[#5146ff]" onClick={() => setInvite(null)}>Done</Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
