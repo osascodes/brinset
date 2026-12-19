@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { createCustomerAction, createDebtAction, recordPaymentAction } from "@/features/debts/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { readDebtQueue, writeDebtQueue } from "@/features/debts/offline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,8 +25,10 @@ export function DebtForm({ customers }: { customers: Customer[] }) {
   const addCustomer = async () => {
     if (submitting.current) return;
     submitting.current = true;
-    setErrorMessage("");
-    setSavingCustomer(true);
+    showPending(() => {
+      setErrorMessage("");
+      setSavingCustomer(true);
+    });
     try {
       const form = new FormData();
       form.set("name", newName);
@@ -52,12 +54,19 @@ export function DebtForm({ customers }: { customers: Customer[] }) {
   return (
     <form
       className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5"
-      action={async (formData) => {
-        if (submitting.current) return;
+      onSubmit={(event) => {
+        if (submitting.current) {
+          event.preventDefault();
+          return;
+        }
         submitting.current = true;
-        setErrorMessage("");
-        setSaved(false);
-        setPending(true);
+        showPending(() => {
+          setErrorMessage("");
+          setSaved(false);
+          setPending(true);
+        });
+      }}
+      action={async (formData) => {
         try {
           const result = await createDebtAction(formData);
           if (!result.ok) {
@@ -118,13 +127,20 @@ export function PaymentForm({ debtId, name = "Customer", balance, onPaid }: { de
   return (
     <form
       className="mt-3 flex flex-wrap items-center gap-2"
-      action={async (formData) => {
-        if (submitting.current) return;
+      onSubmit={(event) => {
+        if (submitting.current) {
+          event.preventDefault();
+          return;
+        }
         submitting.current = true;
-        setNotice("");
-        setErrorMessage("");
-        setPaid(false);
-        setPending(true);
+        showPending(() => {
+          setNotice("");
+          setErrorMessage("");
+          setPaid(false);
+          setPending(true);
+        });
+      }}
+      action={async (formData) => {
         try {
           const payment = Number(formData.get("payment") || 0);
           if (payment <= 0) {

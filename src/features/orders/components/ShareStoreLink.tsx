@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Copy } from "lucide-react";
+import { showPending } from "@/lib/action-message";
 
 export default function ShareStoreLink({ name, slug }: { name: string; slug: string }) {
   const [copied, setCopied] = useState(false);
@@ -11,8 +12,10 @@ export default function ShareStoreLink({ name, slug }: { name: string; slug: str
 
   const copy = async () => {
     if (copying) return;
-    setCopying(true);
-    setErrorMessage("");
+    showPending(() => {
+      setCopying(true);
+      setErrorMessage("");
+    });
     const url = `${window.location.origin}${path}`;
     try {
       await navigator.clipboard.writeText(url);

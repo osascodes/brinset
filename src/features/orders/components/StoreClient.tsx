@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { placeCartAction } from "@/features/orders/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -154,8 +154,8 @@ export default function StoreClient({
     if (sending.current) return;
     sending.current = true;
     setErrorMessage("");
-    setPending(true);
     const wa = business.phone ? window.open("about:blank", "_blank") : null;
+    showPending(() => setPending(true));
     try {
       const result = await placeCartAction({
         businessId: business.id,

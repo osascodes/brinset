@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { archiveCustomerAction, restoreCustomerAction, updateCustomerAction } from "@/features/customers/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { toast } from "@/components/Toast";
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -41,9 +41,11 @@ export default function CustomerEditor({
   const run = async (action: CustomerAction, formData: FormData, success: string) => {
     if (submitting.current) return;
     submitting.current = true;
-    setErrorMessage("");
-    setSaved("");
-    setPending(true);
+    showPending(() => {
+      setErrorMessage("");
+      setSaved("");
+      setPending(true);
+    });
     try {
       const result = await action(formData);
       if (!result.ok) {
@@ -101,7 +103,10 @@ export default function CustomerEditor({
       ) : editing ? (
         <form
           className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4"
-          action={(formData) => run(updateCustomerAction, formData, "Customer updated.")}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(updateCustomerAction, new FormData(event.currentTarget), "Customer updated.");
+          }}
         >
           <input type="hidden" name="id" value={customerId} />
           <div className="space-y-1.5">

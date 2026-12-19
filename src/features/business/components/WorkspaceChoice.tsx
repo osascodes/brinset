@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { selectBusinessAction } from "@/features/business/actions";
-import { actionMessage, isNextRedirect } from "@/lib/action-message";
+import { actionMessage, isNextRedirect, showPending } from "@/lib/action-message";
 
 export default function WorkspaceChoice({
   businessId,
@@ -21,11 +21,18 @@ export default function WorkspaceChoice({
 
   return (
     <form
-      action={async (formData) => {
-        if (submitting.current) return;
+      onSubmit={(event) => {
+        if (submitting.current) {
+          event.preventDefault();
+          return;
+        }
         submitting.current = true;
-        setPending(true);
-        setErrorMessage("");
+        showPending(() => {
+          setPending(true);
+          setErrorMessage("");
+        });
+      }}
+      action={async (formData) => {
         try {
           const result = await selectBusinessAction(formData);
           if (result?.ok === false) {

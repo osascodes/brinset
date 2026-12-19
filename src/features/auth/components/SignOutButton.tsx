@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { logoutAction } from "@/features/auth/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 
 function redirectDigest(error: unknown) {
   return typeof error === "object" && error && "digest" in error ? String((error as { digest?: string }).digest) : "";
@@ -28,8 +28,10 @@ export default function SignOutButton({
         disabled={pending}
         onClick={async () => {
           if (pending) return;
-          setPending(true);
-          setError("");
+          showPending(() => {
+            setPending(true);
+            setError("");
+          });
           try {
             const result = await logoutAction();
             if (result?.ok === false) {

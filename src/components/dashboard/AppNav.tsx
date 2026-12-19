@@ -84,7 +84,7 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
                 key={item.href}
                 href={item.href}
                 prefetch
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium active:opacity-70 ${
                   active ? "bg-[#635BFF] text-white" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                 }`}
               >
@@ -97,7 +97,7 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
             );
           })}
           {canSwitch ? (
-            <Link href="/businesses" className="mt-3 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[#635BFF] hover:bg-[#635BFF]/5">
+            <Link href="/businesses" className="mt-3 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[#635BFF] hover:bg-[#635BFF]/5 active:opacity-70">
               <Store className="h-4 w-4" />
               Switch business
             </Link>
@@ -111,13 +111,13 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
             const active = isActive(pathname, item.href);
             const Icon = item.icon;
             return (
-              <Link key={item.href} href={item.href} prefetch className={`flex flex-col items-center gap-1 py-2 text-[11px] font-medium ${active ? "text-[#635BFF]" : "text-zinc-500"}`}>
+              <Link key={item.href} href={item.href} prefetch className={`flex flex-col items-center gap-1 py-2 text-[11px] font-medium active:opacity-70 ${active ? "text-[#635BFF]" : "text-zinc-500"}`}>
                 <Icon className="h-5 w-5" />
                 {item.label}
               </Link>
             );
           })}
-          <button type="button" onClick={() => setOpen(true)} className={`flex flex-col items-center gap-1 py-2 text-[11px] font-medium ${moreActive ? "text-[#635BFF]" : "text-zinc-500"}`}>
+          <button type="button" onClick={() => setOpen(true)} className={`flex flex-col items-center gap-1 py-2 text-[11px] font-medium active:opacity-70 ${moreActive ? "text-[#635BFF]" : "text-zinc-500"}`}>
             <MoreHorizontal className="h-5 w-5" />
             More
           </button>
@@ -138,7 +138,7 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
               {more.map((item) => {
                 const Icon = item.icon;
                 return (
-                  <Link key={item.href} href={item.href} prefetch onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-2xl px-2 py-3">
+                  <Link key={item.href} href={item.href} prefetch onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-2xl px-2 py-3 active:opacity-70">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#635BFF]/10 text-[#635BFF]">
                       <Icon className="h-4 w-4" />
                     </span>
@@ -151,7 +151,7 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
                 );
               })}
               {canSwitch ? (
-                <Link href="/businesses" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-2xl px-2 py-3">
+                <Link href="/businesses" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-2xl px-2 py-3 active:opacity-70">
                   <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#635BFF]/10 text-[#635BFF]">
                     <Store className="h-4 w-4" />
                   </span>

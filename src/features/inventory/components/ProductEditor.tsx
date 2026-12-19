@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { updateProductAction, deleteProductAction } from "@/features/inventory/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { readStockQueue, writeStockQueue } from "@/features/inventory/offline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,8 +62,10 @@ export default function ProductEditor({ product, onStock, canEdit = false, canEd
             }
             const next = shownStock + amount;
             busy.current = true;
-            setErrorMessage("");
-            setAdding(true);
+            showPending(() => {
+              setErrorMessage("");
+              setAdding(true);
+            });
             try {
               const formData = new FormData();
               formData.set("id", product.id);
@@ -106,13 +108,20 @@ export default function ProductEditor({ product, onStock, canEdit = false, canEd
         <div className="surface-raised absolute inset-x-4 top-full z-10 mt-2 space-y-2 rounded-2xl border border-zinc-300 bg-white p-3">
           <form
             className="space-y-2"
-            action={async (formData) => {
-              if (busy.current) return;
+            onSubmit={(event) => {
+              if (busy.current) {
+                event.preventDefault();
+                return;
+              }
               busy.current = true;
-              setErrorMessage("");
-              setNotice("");
-              setSaved(false);
-              setSaving(true);
+              showPending(() => {
+                setErrorMessage("");
+                setNotice("");
+                setSaved(false);
+                setSaving(true);
+              });
+            }}
+            action={async (formData) => {
               const stock = Number(formData.get("stock") || 0);
               const saveLocally = () => {
                 if (stock < 0 || !Number.isInteger(stock)) {
@@ -202,9 +211,11 @@ export default function ProductEditor({ product, onStock, canEdit = false, canEd
               onClick={async () => {
                 if (busy.current) return;
                 busy.current = true;
-                setDeleting(true);
-                setErrorMessage("");
-                setNotice("");
+                showPending(() => {
+                  setDeleting(true);
+                  setErrorMessage("");
+                  setNotice("");
+                });
                 try {
                   const formData = new FormData();
                   formData.set("id", product.id);

@@ -5,7 +5,7 @@ import { formatLagosDateTime } from "@/lib/dates";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { voidSaleAction } from "@/features/sales/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { toast } from "@/components/Toast";
 
 type SaleItem = { name: string; quantity: number; price: number };
@@ -144,8 +144,10 @@ export default function SaleList({ sales, todayOnly = false, canVoid = false }: 
               event.preventDefault();
               if (submitting.current) return;
               submitting.current = true;
-              setErrorMessage("");
-              setPendingId(voiding.id);
+              showPending(() => {
+                setErrorMessage("");
+                setPendingId(voiding.id);
+              });
               try {
                 const formData = new FormData();
                 formData.set("id", voiding.id);

@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { productSchema } from "@/features/inventory/schema";
 import { createProductAction } from "@/features/inventory/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,9 +26,11 @@ export default function ProductForm({ canEditCost = false }: { canEditCost?: boo
   });
 
   const onSubmit = async (data: FormData) => {
-    setErrorMessage("");
-    setSaved(false);
-    setPending(true);
+    showPending(() => {
+      setErrorMessage("");
+      setSaved(false);
+      setPending(true);
+    });
     try {
       const formData = new FormData();
       formData.append("name", data.name);

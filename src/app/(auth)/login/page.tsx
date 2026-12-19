@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { loginSchema } from '@/features/auth/schema';
 import { loginAction } from '@/features/auth/actions';
-import { actionMessage, isNextRedirect } from '@/lib/action-message';
+import { actionMessage, isNextRedirect, showPending } from '@/lib/action-message';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -27,8 +27,10 @@ export default function LoginPage() {
   });
 
   const onSubmit = async (data: FormData) => {
-    setErrorMessage('');
-    setPending(true);
+    showPending(() => {
+      setErrorMessage('');
+      setPending(true);
+    });
     try {
       const formData = new FormData();
       formData.append('email', data.email);

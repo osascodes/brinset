@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createStaffAction } from "@/features/staff/actions";
 import { staffRoles } from "@/features/staff/schema";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { toast } from "@/components/Toast";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -59,14 +59,18 @@ export default function StaffForm({
         key={draft?.key ?? 0}
         className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5"
         onSubmit={(event) => {
-          if (submitting.current) event.preventDefault();
+          if (submitting.current) {
+            event.preventDefault();
+            return;
+          }
+          submitting.current = true;
+          showPending(() => {
+            setErrorMessage("");
+            setInvite(null);
+            setPending(true);
+          });
         }}
         action={async (formData) => {
-          if (submitting.current) return;
-          submitting.current = true;
-          setErrorMessage("");
-          setInvite(null);
-          setPending(true);
           try {
             const created = await createStaffAction(formData);
             if (!created.ok) {
@@ -106,7 +110,7 @@ export default function StaffForm({
             {staffRoles.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
         </div>
-        <Button type="submit" className="h-11 w-full bg-[#635BFF] text-white hover:bg-[#635BFF]/90" disabled={pending}>
+        <Button type="submit" className="h-11 w-full bg-[#635BFF] text-white hover:bg-[#635BFF]/90" disabled={pending} aria-busy={pending}>
           {pending ? "Sending invitation…" : "Invite staff"}
         </Button>
       </form>

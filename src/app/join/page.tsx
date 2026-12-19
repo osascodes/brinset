@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { joinStaffAction } from "@/features/staff/actions";
-import { actionMessage, isNextRedirect } from "@/lib/action-message";
+import { actionMessage, isNextRedirect, showPending } from "@/lib/action-message";
 import AuthCard from "@/features/auth/components/AuthCard";
 import PasswordInput from "@/features/auth/components/PasswordInput";
 import { Button } from "@/components/ui/button";
@@ -69,11 +69,18 @@ function JoinForm() {
     >
       <form
         className="space-y-3"
-        action={async (formData) => {
-          if (submitting.current) return;
+        onSubmit={(event) => {
+          if (submitting.current) {
+            event.preventDefault();
+            return;
+          }
           submitting.current = true;
-          setErrorMessage("");
-          setPending(true);
+          showPending(() => {
+            setErrorMessage("");
+            setPending(true);
+          });
+        }}
+        action={async (formData) => {
           try {
             const result = await joinStaffAction(formData);
             if (result?.ok === false) {

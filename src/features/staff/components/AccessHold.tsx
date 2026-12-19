@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { logoutAction } from "@/features/auth/actions";
 import { recheckAccessAction } from "@/features/staff/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import AccessWatch from "./AccessWatch";
 
 function redirectDigest(error: unknown) {
@@ -92,8 +92,10 @@ export default function AccessHold({
                     if (busy) return;
                     const ticket = flight.current + 1;
                     flight.current = ticket;
-                    setBusy("check");
-                    setNote(null);
+                    showPending(() => {
+                      setBusy("check");
+                      setNote(null);
+                    });
                     let leaving = false;
                     try {
                       const result = await recheckAccessAction();
@@ -127,8 +129,10 @@ export default function AccessHold({
                   if (busy) return;
                   const ticket = flight.current + 1;
                   flight.current = ticket;
-                  setBusy("signout");
-                  setNote(null);
+                  showPending(() => {
+                    setBusy("signout");
+                    setNote(null);
+                  });
                   try {
                     const result = await logoutAction();
                     if (flight.current !== ticket) return;

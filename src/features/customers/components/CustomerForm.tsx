@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { createCustomerAction } from "@/features/customers/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { toast } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,11 +18,18 @@ export default function CustomerForm() {
     <form
       id="customer-form"
       className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5"
-      action={async (formData) => {
-        if (submitting.current) return;
+      onSubmit={(event) => {
+        if (submitting.current) {
+          event.preventDefault();
+          return;
+        }
         submitting.current = true;
-        setErrorMessage("");
-        setPending(true);
+        showPending(() => {
+          setErrorMessage("");
+          setPending(true);
+        });
+      }}
+      action={async (formData) => {
         try {
           const result = await createCustomerAction(formData);
           if (!result.ok) {

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { toPng } from "html-to-image";
+import { showPending } from "@/lib/action-message";
 
 export default function ShareReceiptButton({ receiptNo }: { receiptNo: string }) {
   const [pending, setPending] = useState(false);
@@ -17,9 +18,11 @@ export default function ShareReceiptButton({ receiptNo }: { receiptNo: string })
       return;
     }
     lock.current = true;
-    setPending(true);
-    setErrorMessage("");
-    setSaved("");
+    showPending(() => {
+      setPending(true);
+      setErrorMessage("");
+      setSaved("");
+    });
     try {
       const dataUrl = await toPng(receipt, {
         cacheBust: true,

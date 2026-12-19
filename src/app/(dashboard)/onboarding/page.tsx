@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { onboardingSchema } from "@/features/business/schema";
 import { createBusinessAction } from "@/features/business/actions";
-import { actionMessage, isNextRedirect } from "@/lib/action-message";
+import { actionMessage, isNextRedirect, showPending } from "@/lib/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,8 +43,10 @@ export default function OnboardingPage() {
   const onSubmit = async (data: FormData) => {
     if (submitting.current) return;
     submitting.current = true;
-    setErrorMessage("");
-    setPending(true);
+    showPending(() => {
+      setErrorMessage("");
+      setPending(true);
+    });
     try {
       const formData = new FormData();
       formData.append("name", data.name);

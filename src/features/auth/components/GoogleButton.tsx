@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { createBrowserSupabase } from "@/lib/supabase/client";
+import { showPending } from "@/lib/action-message";
 
 export default function GoogleButton({ label = "Continue with Google" }: { label?: string }) {
   const [pending, setPending] = useState(false);
@@ -11,8 +12,10 @@ export default function GoogleButton({ label = "Continue with Google" }: { label
   const signIn = async () => {
     if (submitting.current) return;
     submitting.current = true;
-    setErrorMessage("");
-    setPending(true);
+    showPending(() => {
+      setErrorMessage("");
+      setPending(true);
+    });
     try {
       const supabase = createBrowserSupabase();
       const { data, error } = await supabase.auth.signInWithOAuth({

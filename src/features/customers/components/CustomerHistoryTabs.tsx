@@ -24,7 +24,7 @@ export default function CustomerHistoryTabs({
           type="button"
           role="tab"
           aria-selected={tab === "purchases"}
-          className={`h-11 rounded-xl text-sm font-semibold ${tab === "purchases" ? selected : idle}`}
+          className={`h-11 rounded-xl text-sm font-semibold active:opacity-80 ${tab === "purchases" ? selected : idle}`}
           onClick={() => setTab("purchases")}
         >
           Purchases <span className="tabular-nums">{purchaseCount}</span>
@@ -33,7 +33,7 @@ export default function CustomerHistoryTabs({
           type="button"
           role="tab"
           aria-selected={tab === "debts"}
-          className={`h-11 rounded-xl text-sm font-semibold ${tab === "debts" ? selected : idle}`}
+          className={`h-11 rounded-xl text-sm font-semibold active:opacity-80 ${tab === "debts" ? selected : idle}`}
           onClick={() => setTab("debts")}
         >
           Debts <span className="tabular-nums">{debtCount}</span>

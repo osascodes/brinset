@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { updateAccountAction } from "@/features/auth/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 
 function shrink(file: File) {
@@ -44,9 +44,11 @@ export default function AccountForm({ name, email, phone, avatar }: { name: stri
         event.preventDefault();
         if (submitting.current) return;
         submitting.current = true;
-        setSaving(true);
-        setErrorMessage("");
-        setSaved(false);
+        showPending(() => {
+          setSaving(true);
+          setErrorMessage("");
+          setSaved(false);
+        });
         try {
           const form = new FormData(event.currentTarget);
           if (file) {

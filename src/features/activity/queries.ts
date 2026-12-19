@@ -5,6 +5,7 @@ import { lagosDateKey, lagosDayRange, weekStartKey } from "@/lib/dates";
 export type ActivityType =
   | "sale"
   | "void"
+  | "credit"
   | "payment"
   | "debt"
   | "expense"
@@ -22,6 +23,8 @@ export type ActivityItem = {
   amount: number | null;
   createdAt: string;
   actor: string | null;
+  href?: string;
+  status?: string;
 };
 
 function nameOf(value: { name?: string } | { name?: string }[] | null | undefined) {

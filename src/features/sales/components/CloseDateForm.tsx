@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { closeDateControls } from "@/features/sales/close-date";
+import { showPending } from "@/lib/action-message";
 
 export default function CloseDateForm({ dateValue }: { dateValue: string }) {
   const [pending, setPending] = useState(false);
@@ -18,7 +19,7 @@ export default function CloseDateForm({ dateValue }: { dateValue: string }) {
           return;
         }
         submitting.current = true;
-        setPending(true);
+        showPending(() => setPending(true));
       }}
     >
       <input type="date" name="date" defaultValue={dateValue} disabled={controls.dateDisabled} className="h-11 rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-950" />

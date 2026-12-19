@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, PackagePlus, Store, Users } from "lucide-react";
 import { acknowledgeGuideAction, dismissGuideAction, markWelcomeSeenAction } from "@/features/dashboard/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 
 export function MerchantWelcomeModal({ shop, preview = false }: { shop: string; preview?: boolean }) {
   const router = useRouter();
@@ -33,8 +33,10 @@ export function MerchantWelcomeModal({ shop, preview = false }: { shop: string; 
           onClick={async () => {
             if (submitting.current) return;
             submitting.current = true;
-            setPending(true);
-            setErrorMessage("");
+            showPending(() => {
+              setPending(true);
+              setErrorMessage("");
+            });
             try {
               if (!preview) {
                 const result = await markWelcomeSeenAction();
@@ -110,8 +112,10 @@ export function MerchantGuide({
               onClick={async () => {
                 if (submitting.current) return;
                 submitting.current = true;
-                setPending("ack");
-                setErrorMessage("");
+                showPending(() => {
+                  setPending("ack");
+                  setErrorMessage("");
+                });
                 try {
                   if (!preview) {
                     const result = await acknowledgeGuideAction();
@@ -152,8 +156,10 @@ export function MerchantGuide({
           onClick={async () => {
             if (submitting.current) return;
             submitting.current = true;
-            setPending("dismiss");
-            setErrorMessage("");
+            showPending(() => {
+              setPending("dismiss");
+              setErrorMessage("");
+            });
             try {
               if (!preview) {
                 const result = await dismissGuideAction();

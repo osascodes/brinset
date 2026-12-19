@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { deleteExpenseAction } from "@/features/expenses/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 
 type Cost = { id: string; title: string; detail: string; amount: number; at?: string };
 
@@ -57,8 +57,10 @@ export default function CostList({ costs, todayOnly = false }: { costs: Cost[]; 
               onClick={async () => {
                 if (removing.current) return;
                 removing.current = true;
-                setErrorMessage("");
-                setPendingId(cost.id);
+                showPending(() => {
+                  setErrorMessage("");
+                  setPendingId(cost.id);
+                });
                 try {
                   const formData = new FormData();
                   formData.set("id", cost.id);

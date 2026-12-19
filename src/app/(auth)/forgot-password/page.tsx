@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { forgotPasswordSchema } from "@/features/auth/schema";
 import { forgotPasswordAction } from "@/features/auth/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,9 +34,11 @@ export default function ForgotPasswordPage() {
   });
 
   const onSubmit = (data: FormData) => {
-    setErrorMessage("");
-    setSuccessMessage("");
-    setPending(true);
+    showPending(() => {
+      setErrorMessage("");
+      setSuccessMessage("");
+      setPending(true);
+    });
 
     void (async () => {
       try {

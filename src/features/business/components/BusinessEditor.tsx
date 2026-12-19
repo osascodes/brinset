@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { updateBusinessAction } from "@/features/business/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { businessCategories } from "@/features/business/schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,12 +45,19 @@ export default function BusinessEditor({ business }: { business: Business }) {
   return (
     <form
       className="space-y-6"
-      action={async (formData) => {
-        if (submitting.current) return;
+      onSubmit={(event) => {
+        if (submitting.current) {
+          event.preventDefault();
+          return;
+        }
         submitting.current = true;
-        setErrorMessage("");
-        setSaved(false);
-        setPending(true);
+        showPending(() => {
+          setErrorMessage("");
+          setSaved(false);
+          setPending(true);
+        });
+      }}
+      action={async (formData) => {
         try {
           const result = await updateBusinessAction(formData);
           if (!result.ok) {

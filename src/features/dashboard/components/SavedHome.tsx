@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Package, Receipt, Scale, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
 import { logoutAction } from "@/features/auth/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { MerchantGuide } from "@/features/dashboard/components/MerchantWelcome";
 import DevPreview from "@/features/dashboard/components/DevPreview";
 
@@ -269,8 +269,10 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
                   onClick={async () => {
                     if (loggingOutRef.current) return;
                     loggingOutRef.current = true;
-                    setLoggingOut(true);
-                    setLogoutError("");
+                    showPending(() => {
+                      setLoggingOut(true);
+                      setLogoutError("");
+                    });
                     try {
                       const result = await logoutAction();
                       if (result?.ok === false) {

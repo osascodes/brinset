@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { changeStaffAccessAction, resendStaffInviteAction } from "@/features/staff/actions";
 import { staffActions, staffMembershipStatus, type RosterStatus } from "@/features/staff/status";
 import { toast } from "@/components/Toast";
+import { showPending } from "@/lib/action-message";
 import AccessDialog from "./AccessDialog";
 
 export type StaffMember = {
@@ -77,7 +78,7 @@ export default function StaffCards({
   async function commit(member: StaffMember, action: "pause" | "resume" | "revoke") {
     if (lock.current) return;
     lock.current = true;
-    setPendingId(member.id);
+    showPending(() => setPendingId(member.id));
     try {
       const result = await changeStaffAccessAction(member.id, action);
       if (!result.ok) {
@@ -98,8 +99,10 @@ export default function StaffCards({
   async function resend(id: string) {
     if (lock.current) return;
     lock.current = true;
-    setPendingId(id);
-    setMessage("");
+    showPending(() => {
+      setPendingId(id);
+      setMessage("");
+    });
     try {
       const formData = new FormData();
       formData.set("id", id);

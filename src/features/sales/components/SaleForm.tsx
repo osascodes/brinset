@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { recordSaleAction } from "@/features/sales/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { toast } from "@/components/Toast";
 import { SALE_CUSTOMERS, SALE_PRODUCTS, readQueue, writeQueue } from "@/features/sales/offline";
 
@@ -81,10 +81,12 @@ export default function SaleForm({ products, customers = [], offlineMode = false
     event.preventDefault();
     if (pending || submitting.current) return;
     submitting.current = true;
-    setErrorMessage("");
-    setSuccessMessage("");
-    setPending(true);
-    setSaved(false);
+    showPending(() => {
+      setErrorMessage("");
+      setSuccessMessage("");
+      setPending(true);
+      setSaved(false);
+    });
     const fingerprint = JSON.stringify({
       items: lines.map((line) => ({ product_id: line.productId, quantity: line.quantity })),
       customer_id: String(new FormData(event.currentTarget).get("customer_id") || ""),

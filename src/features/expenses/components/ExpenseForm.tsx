@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createExpenseAction } from "@/features/expenses/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { readCostQueue, writeCostQueue } from "@/features/expenses/offline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,13 +29,20 @@ export default function ExpenseForm({ offlineMode = false, onQueued }: { offline
     <form
       className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5"
       id="expense-form"
-      action={async (formData) => {
-        if (submitting.current) return;
+      onSubmit={(event) => {
+        if (submitting.current) {
+          event.preventDefault();
+          return;
+        }
         submitting.current = true;
-        setErrorMessage("");
-        setNotice("");
-        setSaved(false);
-        setPending(true);
+        showPending(() => {
+          setErrorMessage("");
+          setNotice("");
+          setSaved(false);
+          setPending(true);
+        });
+      }}
+      action={async (formData) => {
         try {
           if (offlineMode || !navigator.onLine) {
             const title = String(formData.get("title") || "").trim();

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { startPlanPaymentAction } from "@/features/billing/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 
 export default function PlanCard({
   plan,
@@ -22,8 +22,10 @@ export default function PlanCard({
   const pay = async (next: "starter" | "pro") => {
     if (submitting.current) return;
     submitting.current = true;
-    setErrorMessage("");
-    setPending(next);
+    showPending(() => {
+      setErrorMessage("");
+      setPending(next);
+    });
     try {
       const formData = new FormData();
       formData.set("plan", next);

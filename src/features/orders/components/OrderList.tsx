@@ -3,7 +3,7 @@
 import { formatLagosDateTime } from "@/lib/dates";
 import { useMemo, useRef, useState } from "react";
 import { updateOrderStatusAction } from "@/features/orders/actions";
-import { actionMessage } from "@/lib/action-message";
+import { actionMessage, showPending } from "@/lib/action-message";
 import { toast } from "@/components/Toast";
 
 type Order = {
@@ -95,8 +95,10 @@ export default function OrderList({ orders, focusId = "" }: { orders: Order[]; f
   const move = async (group: Group, status: string) => {
     if (moving.current) return;
     moving.current = true;
-    setErrorMessage("");
-    setPending({ key: group.key, status });
+    showPending(() => {
+      setErrorMessage("");
+      setPending({ key: group.key, status });
+    });
     try {
       const formData = new FormData();
       formData.set("order_id", group.items[0].id);
