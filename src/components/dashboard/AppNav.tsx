@@ -106,10 +106,7 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
       </aside>
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
-        <nav
-          aria-label="Primary"
-          className="pointer-events-auto mx-auto flex h-[68px] max-w-lg items-center gap-1 rounded-full border border-white/55 bg-[rgba(255,255,255,0.84)] px-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_14px_36px_-18px_rgba(24,24,27,0.4)] backdrop-blur-2xl backdrop-saturate-150 supports-[backdrop-filter]:bg-[rgba(255,255,255,0.46)] dark:border-white/15 dark:bg-[rgba(22,22,26,0.8)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_16px_36px_-16px_rgba(0,0,0,0.7)] dark:supports-[backdrop-filter]:bg-[rgba(16,16,20,0.42)]"
-        >
+        <nav aria-label="Primary" className="brinset-glass-nav pointer-events-auto mx-auto flex h-[68px] max-w-lg items-center gap-1 rounded-full px-1.5">
           {main.map((item) => {
             const active = isActive(pathname, item.href);
             const Icon = item.icon;
@@ -119,7 +116,7 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
                 href={item.href}
                 prefetch
                 aria-current={active ? "page" : undefined}
-                className={`flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[11px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${active ? "bg-[rgba(99,91,255,0.16)] text-[#635BFF]" : "text-[#71717A] dark:text-[#B5B5BE]"}`}
+                className={`flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[11px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${active ? "bg-[rgba(99,91,255,0.16)] text-[#635BFF] dark:bg-white/15 dark:text-[#C9C4FF]" : "text-[#71717A] dark:text-[#D4D4D8]"}`}
               >
                 <Icon className="h-5 w-5" />
                 {item.label}
@@ -130,7 +127,7 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
             type="button"
             onClick={() => setOpen(true)}
             aria-expanded={open}
-            className={`flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[11px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${moreActive || open ? "bg-[rgba(99,91,255,0.16)] text-[#635BFF]" : "text-[#71717A] dark:text-[#B5B5BE]"}`}
+            className={`flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[11px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${moreActive || open ? "bg-[rgba(99,91,255,0.16)] text-[#635BFF] dark:bg-white/15 dark:text-[#C9C4FF]" : "text-[#71717A] dark:text-[#D4D4D8]"}`}
           >
             <MoreHorizontal className="h-5 w-5" />
             More

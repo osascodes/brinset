@@ -4,6 +4,10 @@ import { workspaceGate } from "@/features/staff/access";
 import { redirect } from "next/navigation";
 import AppNav from "@/components/dashboard/AppNav";
 import AccessWatch from "@/features/staff/components/AccessWatch";
+import SyncSales from "@/features/sales/components/SyncSales";
+import SyncCosts from "@/features/expenses/components/SyncCosts";
+import SyncPayments from "@/features/debts/components/SyncPayments";
+import SyncStock from "@/features/inventory/components/SyncStock";
 
 export default async function DashboardLayout({
   children,
@@ -25,9 +29,13 @@ export default async function DashboardLayout({
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-950">
       {user ? <AccessWatch userId={user.id} /> : null}
+      <SyncSales />
+      <SyncCosts />
+      <SyncPayments />
+      <SyncStock />
       <div className="md:flex">
         <AppNav role={business?.role === "owner" ? "owner" : "staff"} canSwitch={gate.canSwitch} />
-        <div className="min-w-0 flex-1">{children}</div>
+        <div className="min-w-0 flex-1 overflow-x-hidden pb-[calc(100px+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
       </div>
     </div>
   );

@@ -37,7 +37,7 @@ export default async function DashboardLayout({
   }
 
   return (
-    <div className="dashboard-shell min-h-screen overflow-x-hidden bg-zinc-50 text-zinc-950">
+    <div className="dashboard-shell min-h-screen bg-zinc-50 text-zinc-950">
       {user ? <AccessWatch userId={user.id} /> : null}
       <SyncSales />
       <SyncCosts />
@@ -45,7 +45,7 @@ export default async function DashboardLayout({
       <SyncStock />
       <div className="md:flex">
         <AppNav role={business?.role === "owner" ? "owner" : "staff"} alertCount={alertCount} canSwitch={gate.canSwitch} />
-        <div className="dashboard-main min-w-0 flex-1 pb-[calc(100px+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
+        <div className="dashboard-main min-w-0 flex-1 overflow-x-hidden pb-[calc(100px+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
       </div>
     </div>
   );

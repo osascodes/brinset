@@ -47,7 +47,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
       </head>
-      <body className={`${jakarta.className} min-h-full overflow-x-hidden bg-zinc-50 text-zinc-950`}>
+      <body className={`${jakarta.className} min-h-full bg-zinc-50 text-zinc-950`}>
         <ThemeProvider>
           <OfflineReady />
           {children}

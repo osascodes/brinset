@@ -9,7 +9,7 @@ import { actionMessage, showPending } from "@/lib/action-message";
 import { MerchantGuide } from "@/features/dashboard/components/MerchantWelcome";
 import DevPreview from "@/features/dashboard/components/DevPreview";
 import { getHomeSyncSnapshot, getServerHomeSyncSnapshot, subscribeHomeSync } from "@/features/dashboard/home-sync";
-import { groupHomeStats, metricAlertCount, syncStatusLabel, type HomeStat } from "@/features/dashboard/sync-status";
+import { homeCardGrid, syncStatusLabel, type HomeStat } from "@/features/dashboard/sync-status";
 
 type Need = { id: string; title: string; detail: string; status: string; createdAt?: string; number?: string };
 type Low = { id: string; name: string; stock: number };
@@ -58,42 +58,25 @@ function hrefFor(label: string) {
   return "";
 }
 
-function metricSurface(label: string) {
-  if (label.startsWith("Sales")) return "home-sales-card border-[#E4E0FF] bg-[#F3F1FF] dark:border-[#3A3470] dark:bg-[#1A1736]";
-  if (label.startsWith("Net profit")) return "home-profit-card border-[#D7F3E4] bg-[#F2FBF6] dark:border-[#1C4A36] dark:bg-[#10241C]";
-  return "border-zinc-100 bg-[#F4F4F9]";
-}
-
 function MetricCard({ stat }: { stat: HomeStat }) {
   const [label, value, note] = stat;
   const tone = getTone(label);
   const Icon = tone.Icon;
-  const href = hrefFor(label);
-  const debt = label.startsWith("Outstanding") || label.startsWith("Debts");
-  const hero = label.startsWith("Sales") || label.startsWith("Net profit");
-  const count = metricAlertCount(value);
-  const figure = hero
-    ? "text-[1.7rem] tracking-tight text-zinc-950 dark:text-white"
-    : `text-2xl ${label === "Low stock" && count > 0 ? "text-amber-700" : label === "Orders to do" && count > 0 ? "text-rose-600 dark:text-[#FDA4AF]" : "text-zinc-900"}`;
+  const href = hrefFor(label) || (label.startsWith("Outstanding") || label.startsWith("Debts") ? "/debts" : "");
   const body = (
     <>
       <div className="flex items-center gap-2">
-        <span className={`home-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80 shadow-sm ${tone.icon}`}>
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80 shadow-sm dark:bg-[#0D0D0D] ${tone.icon}`}>
           <Icon className="h-4 w-4" />
         </span>
-        <p className="home-label min-w-0 text-sm leading-snug text-[#52525B] dark:text-[#D8D6EA]">{label}</p>
+        <p className="analytics-heading min-w-0 text-xs font-medium leading-4 text-zinc-600 dark:text-[#A3A3A3]">{label}</p>
       </div>
-      <p className={`home-figure mt-3 font-semibold ${figure}`}>{value}</p>
-      {note ? <p className="mt-1 text-xs font-medium text-amber-700 dark:text-[#F5C16C]">{note}</p> : null}
-      {debt ? (
-        <Link href="/debts" className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-[#635BFF]">
-          Collect <CtaArrow />
-        </Link>
-      ) : null}
+      <p className="analytics-figure mt-2 break-words text-xl font-bold text-zinc-900 dark:text-white">{value}</p>
+      {note ? <p className="mt-1.5 text-xs font-medium text-amber-700">{note}</p> : null}
     </>
   );
-  const klass = `rounded-2xl border p-4 ${metricSurface(label)}`;
-  if (href && !debt) return <Link href={href} className={klass}>{body}</Link>;
+  const klass = "analytics-card min-w-0 rounded-2xl border border-zinc-100 bg-[#F4F4F9] p-4 dark:border-[#222222] dark:bg-[#141414]";
+  if (href) return <Link href={href} className={klass}>{body}</Link>;
   return <div className={klass}>{body}</div>;
 }
 
@@ -240,8 +223,7 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
   const activity = [...salesItems, ...costItems, ...orderItems, ...debtItems, ...paymentItems]
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     .slice(0, 6);
-  const overview = groupHomeStats(saved.stats as HomeStat[]);
-  const overviewCards = [...overview.primary, ...overview.secondary, ...overview.alerts];
+  const overviewCards = homeCardGrid(saved.stats as HomeStat[]);
 
   return (
     <main className="px-4 py-5 md:px-8">
