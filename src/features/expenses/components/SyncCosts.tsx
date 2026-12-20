@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createExpenseAction } from "@/features/expenses/actions";
 import { readCostQueue, writeCostQueue } from "@/features/expenses/offline";
+import { emitSyncPhase } from "@/features/dashboard/home-sync";
 
 export default function SyncCosts() {
   const router = useRouter();
@@ -14,6 +15,7 @@ export default function SyncCosts() {
       if (!navigator.onLine) return;
       const queue = readCostQueue();
       if (queue.length === 0) return;
+      emitSyncPhase("syncing");
       const remaining = [];
       for (const cost of queue) {
         const formData = new FormData();
@@ -28,6 +30,7 @@ export default function SyncCosts() {
         }
       }
       writeCostQueue(remaining);
+      emitSyncPhase(remaining.length === 0 ? "idle" : "attention");
       if (remaining.length === 0) {
         setMessage("Offline costs sent.");
         window.dispatchEvent(new Event("bizflow-costs-synced"));

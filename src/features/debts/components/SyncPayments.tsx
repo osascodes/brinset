@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { recordPaymentAction } from "@/features/debts/actions";
 import { readDebtQueue, writeDebtQueue } from "@/features/debts/offline";
+import { emitSyncPhase } from "@/features/dashboard/home-sync";
 
 export default function SyncPayments() {
   const router = useRouter();
@@ -14,6 +15,7 @@ export default function SyncPayments() {
       if (!navigator.onLine) return;
       const queue = readDebtQueue();
       if (queue.length === 0) return;
+      emitSyncPhase("syncing");
       const remaining = [];
       for (const payment of queue) {
         const formData = new FormData();
@@ -27,6 +29,7 @@ export default function SyncPayments() {
         }
       }
       writeDebtQueue(remaining);
+      emitSyncPhase(remaining.length === 0 ? "idle" : "attention");
       if (remaining.length === 0) {
         setMessage("Offline payments sent.");
         window.dispatchEvent(new Event("bizflow-payments-synced"));

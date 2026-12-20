@@ -105,29 +105,40 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
         </nav>
       </aside>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200 bg-white px-2 pb-[env(safe-area-inset-bottom)] md:hidden">
-        <div className="grid grid-cols-5">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
+        <nav aria-label="Primary" className="pointer-events-auto mx-auto flex h-14 max-w-lg items-center gap-1 rounded-full border border-white/80 bg-white/95 px-1.5 shadow-[0_10px_30px_-14px_rgba(24,24,27,0.45)] supports-[backdrop-filter]:border-white/70 supports-[backdrop-filter]:bg-white/72 supports-[backdrop-filter]:backdrop-blur-xl dark:border-white/10 dark:bg-zinc-950/90 dark:supports-[backdrop-filter]:bg-zinc-950/70">
           {main.map((item) => {
             const active = isActive(pathname, item.href);
             const Icon = item.icon;
             return (
-              <Link key={item.href} href={item.href} prefetch className={`flex flex-col items-center gap-1 py-2 text-[11px] font-medium active:opacity-70 ${active ? "text-[#635BFF]" : "text-zinc-500"}`}>
-                <Icon className="h-5 w-5" />
+              <Link
+                key={item.href}
+                href={item.href}
+                prefetch
+                aria-current={active ? "page" : undefined}
+                className={`flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${active ? "bg-[#635BFF]/12 text-[#635BFF]" : "text-zinc-500"}`}
+              >
+                <Icon className="h-[18px] w-[18px]" />
                 {item.label}
               </Link>
             );
           })}
-          <button type="button" onClick={() => setOpen(true)} className={`flex flex-col items-center gap-1 py-2 text-[11px] font-medium active:opacity-70 ${moreActive ? "text-[#635BFF]" : "text-zinc-500"}`}>
-            <MoreHorizontal className="h-5 w-5" />
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-expanded={open}
+            className={`flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${moreActive || open ? "bg-[#635BFF]/12 text-[#635BFF]" : "text-zinc-500"}`}
+          >
+            <MoreHorizontal className="h-[18px] w-[18px]" />
             More
           </button>
-        </div>
-      </nav>
+        </nav>
+      </div>
 
       {open ? (
         <div className="fixed inset-0 z-50 md:hidden">
           <button type="button" className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} aria-label="Close menu" />
-          <div className="surface-raised absolute inset-x-3 bottom-3 rounded-3xl bg-white p-4 shadow-2xl">
+          <div className="surface-raised absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] rounded-3xl bg-white p-4 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <p className="text-lg font-semibold">More</p>
               <button type="button" onClick={() => setOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-100" aria-label="Close">

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { recordSaleAction } from "@/features/sales/actions";
 import { readQueue, writeQueue } from "@/features/sales/offline";
 import { queuedSaleFormData, queuedSaleRemains } from "@/features/sales/sync-queue";
+import { emitSyncPhase } from "@/features/dashboard/home-sync";
 
 export default function SyncSales() {
   const [left, setLeft] = useState(0);
@@ -15,6 +16,7 @@ export default function SyncSales() {
       const queue = readQueue();
       setLeft(queue.length);
       if (queue.length === 0) return;
+      emitSyncPhase("syncing");
       const remaining = [];
       for (const sale of queue) {
         const formData = queuedSaleFormData(sale);
@@ -27,6 +29,7 @@ export default function SyncSales() {
       }
       writeQueue(remaining);
       setLeft(remaining.length);
+      emitSyncPhase(remaining.length === 0 ? "idle" : "attention");
       if (remaining.length === 0) {
         setMessage("Offline sales sent.");
         window.setTimeout(() => setMessage(""), 2500);

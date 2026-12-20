@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { updateProductAction } from "@/features/inventory/actions";
 import { readStockQueue, writeStockQueue } from "@/features/inventory/offline";
+import { emitSyncPhase } from "@/features/dashboard/home-sync";
 
 export default function SyncStock() {
   const router = useRouter();
@@ -14,6 +15,7 @@ export default function SyncStock() {
       if (!navigator.onLine) return;
       const queue = readStockQueue();
       if (queue.length === 0) return;
+      emitSyncPhase("syncing");
       const remaining = [];
       for (const item of queue) {
         const formData = new FormData();
@@ -30,6 +32,7 @@ export default function SyncStock() {
         }
       }
       writeStockQueue(remaining);
+      emitSyncPhase(remaining.length === 0 ? "idle" : "attention");
       if (remaining.length === 0) {
         setMessage("Offline stock sent.");
         window.dispatchEvent(new Event("bizflow-stock-synced"));

@@ -1,13 +1,15 @@
 "use client";
 import CtaArrow from "@/components/CtaArrow";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Bell, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Package, Receipt, Scale, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
+import { Bell, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Package, Plus, Receipt, Scale, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
 import { logoutAction } from "@/features/auth/actions";
 import { actionMessage, showPending } from "@/lib/action-message";
 import { MerchantGuide } from "@/features/dashboard/components/MerchantWelcome";
 import DevPreview from "@/features/dashboard/components/DevPreview";
+import { getHomeSyncSnapshot, getServerHomeSyncSnapshot, subscribeHomeSync } from "@/features/dashboard/home-sync";
+import { groupHomeStats, metricAlertCount, syncStatusLabel, type HomeStat } from "@/features/dashboard/sync-status";
 
 type Need = { id: string; title: string; detail: string; status: string; createdAt?: string; number?: string };
 type Low = { id: string; name: string; stock: number };
@@ -80,6 +82,8 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
   const [logoutError, setLogoutError] = useState("");
   const [shareError, setShareError] = useState("");
   const loggingOutRef = useRef(false);
+  const syncSnapshot = useSyncExternalStore(subscribeHomeSync, getHomeSyncSnapshot, getServerHomeSyncSnapshot);
+  const sync = syncStatusLabel(syncSnapshot);
 
   useEffect(() => {
     if (snapshot) {
@@ -98,7 +102,7 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
 
   if (!saved) {
     return (
-      <main className="px-4 py-8 pb-28 md:px-8">
+      <main className="px-4 py-8 md:px-8">
         <div className="mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white p-6">
           <h1 className="text-xl font-semibold">You are offline</h1>
           <p className="mt-2 text-sm text-zinc-600">Open Home once while online. After that, the last numbers stay here.</p>
@@ -199,7 +203,7 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
     .slice(0, 6);
 
   return (
-    <main className="px-4 py-5 pb-28 md:px-8">
+    <main className="px-4 py-5 md:px-8">
       <div className="mx-auto max-w-5xl">
         {/* Header — preserved exactly as-is with shop logo, user avatar, and notification bell with red badge */}
         <div className="flex items-center justify-between">
@@ -212,6 +216,12 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
             <div>
               <h1 className="text-lg font-semibold">{saved.name}</h1>
               <p className="text-sm text-zinc-500">{saved.role === "owner" ? "Owner" : saved.role.charAt(0).toUpperCase() + saved.role.slice(1)} · {saved.welcome.replace("Welcome, ", "")}</p>
+              {sync.label ? (
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-zinc-500" role="status" aria-live="polite">
+                  <span className={`h-1.5 w-1.5 rounded-full ${sync.tone === "ok" ? "bg-emerald-500" : sync.tone === "alert" ? "bg-rose-500" : sync.tone === "sync" ? "animate-pulse bg-[#635BFF]" : "bg-amber-500"}`} aria-hidden="true" />
+                  {sync.label}
+                </p>
+              ) : <span className="mt-0.5 block h-4" aria-hidden="true" />}
             </div>
           </div>
           <div className="relative flex items-center gap-2">
@@ -298,22 +308,31 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
           </div>
         ) : null}
 
-        {/* Upgrade 2 — Taller rounded-xl buttons with subtle elevation */}
-        <div className="mt-5 flex gap-2">
-          <button
-            type="button"
-            onClick={share}
-            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#635BFF] px-4 text-sm font-semibold text-white shadow-md shadow-[#635BFF]/30 active:shadow-sm transition-shadow"
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4 fill-white"><path d="M20.5 3.5A11 11 0 0 0 2.1 17.2L1 23l5.9-1.1A11 11 0 0 0 20.5 3.5zm-8.5 17a9.1 9.1 0 0 1-4.6-1.3l-.3-.2-3.5.7.7-3.4-.2-.3A9.1 9.1 0 1 1 12 20.5zm5-6.8c-.3-.1-1.6-.8-1.8-.9s-.4-.1-.6.1-.7.9-.8 1-.3.2-.6.1a7.4 7.4 0 0 1-2.2-1.4 8.2 8.2 0 0 1-1.5-1.9c-.2-.3 0-.4.1-.6l.4-.5.2-.3a.5.5 0 0 0 0-.5c0-.1-.6-1.4-.8-1.9s-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1.1 2.7 11.5 11.5 0 0 0 4.4 3.9 15 15 0 0 0 1.5.6 3.6 3.6 0 0 0 1.7.1 2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.6-.3z"/></svg>
-            Share summary
-          </button>
+        {/* Record sale stays the primary action. Share and the store stay available beside it. */}
+        <div className="mt-4 space-y-2">
           <Link
-            href="/storefront"
-            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 text-sm font-semibold shadow-sm active:shadow-none transition-shadow"
+            href="/sales"
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#635BFF] px-4 text-sm font-semibold text-white shadow-md shadow-[#635BFF]/25 transition active:scale-[0.98]"
           >
-            <Store className="h-4 w-4 text-[#635BFF]" /> Open store
+            <Plus className="h-4 w-4" />
+            Record Sale
           </Link>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={share}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 shadow-sm active:scale-[0.98]"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4 fill-[#635BFF]"><path d="M20.5 3.5A11 11 0 0 0 2.1 17.2L1 23l5.9-1.1A11 11 0 0 0 20.5 3.5zm-8.5 17a9.1 9.1 0 0 1-4.6-1.3l-.3-.2-3.5.7.7-3.4-.2-.3A9.1 9.1 0 1 1 12 20.5zm5-6.8c-.3-.1-1.6-.8-1.8-.9s-.4-.1-.6.1-.7.9-.8 1-.3.2-.6.1a7.4 7.4 0 0 1-2.2-1.4 8.2 8.2 0 0 1-1.5-1.9c-.2-.3 0-.4.1-.6l.4-.5.2-.3a.5.5 0 0 0 0-.5c0-.1-.6-1.4-.8-1.9s-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1.1 2.7 11.5 11.5 0 0 0 4.4 3.9 15 15 0 0 0 1.5.6 3.6 3.6 0 0 0 1.7.1 2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.6-.3z"/></svg>
+              Share summary
+            </button>
+            <Link
+              href="/storefront"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 shadow-sm active:scale-[0.98]"
+            >
+              <Store className="h-4 w-4 text-[#635BFF]" /> Open store
+            </Link>
+          </div>
         </div>
         {shareError ? <p className="mt-2 text-sm text-rose-600">{shareError}</p> : null}
 
@@ -335,11 +354,15 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
         </div>
 
         {/* Upgrade 1 — Uniform #F4F4F9 KPI cards with crisp #635BFF icons */}
-        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
-          {saved.stats.map(([label, value, note]) => {
+        {(() => {
+          const grouped = groupHomeStats(saved.stats as HomeStat[]);
+          const card = (stat: HomeStat, emphasis: "primary" | "secondary") => {
+            const [label, value, note] = stat;
             const tone = getTone(label);
             const Icon = tone.Icon;
             const href = hrefFor(label);
+            const debt = label.startsWith("Outstanding") || label.startsWith("Debts");
+            const tint = label.startsWith("Sales") ? "bg-[#F3F1FF]" : label.startsWith("Net profit") ? "bg-[#F2FBF6]" : tone.wrap;
             const body = (
               <>
                 <div className="flex items-center gap-2">
@@ -348,14 +371,50 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
                   </span>
                   <p className="text-sm text-zinc-500">{label}</p>
                 </div>
-                <p className="mt-3 text-2xl font-semibold text-zinc-900">{value}</p>
+                <p className={emphasis === "primary" ? "mt-3 text-[1.7rem] font-semibold tracking-tight text-zinc-950" : "mt-3 text-2xl font-semibold text-zinc-900"}>{value}</p>
                 {note ? <p className="mt-1 text-xs font-medium text-amber-700">{note}</p> : null}
+                {debt ? (
+                  <Link href="/debts" className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-[#635BFF]">
+                    Collect <CtaArrow />
+                  </Link>
+                ) : null}
               </>
             );
-            const klass = `rounded-2xl ${tone.wrap} p-4 border border-zinc-100`;
-            return href ? <Link key={label} href={href} className={klass}>{body}</Link> : <div key={label} className={klass}>{body}</div>;
-          })}
-        </div>
+            const klass = `rounded-2xl ${tint} p-4 border border-zinc-100 ${grouped[emphasis === "primary" ? "primary" : "secondary"].length === 1 ? "col-span-2" : ""}`;
+            if (href && !debt) return <Link key={label} href={href} className={klass}>{body}</Link>;
+            return <div key={label} className={klass}>{body}</div>;
+          };
+          return (
+            <>
+              {grouped.primary.length > 0 ? <div className="mt-3 grid grid-cols-2 gap-3">{grouped.primary.map((stat) => card(stat, "primary"))}</div> : null}
+              {grouped.secondary.length > 0 ? <div className="mt-3 grid grid-cols-2 gap-3">{grouped.secondary.map((stat) => card(stat, "secondary"))}</div> : null}
+              {grouped.alerts.length > 0 ? (
+                <div className="mt-3 flex gap-2">
+                  {grouped.alerts.map(([label, value]) => {
+                    const count = metricAlertCount(value);
+                    const hot = count > 0;
+                    const orders = label === "Orders to do";
+                    const tone = getTone(label);
+                    const Icon = tone.Icon;
+                    const href = hrefFor(label);
+                    const chip = hot
+                      ? orders
+                        ? "border-rose-200 bg-rose-50 text-rose-700"
+                        : "border-amber-200 bg-amber-50 text-amber-800"
+                      : "border-zinc-200 bg-white text-zinc-500";
+                    return (
+                      <Link key={label} href={href} className={`inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold active:scale-[0.98] ${chip}`}>
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{label}</span>
+                        <span className="shrink-0 tabular-nums">{value}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </>
+          );
+        })()}
 
         {/* Upgrade 3 — Recent activity with clean pastel circular badges, matching target mockup 1 */}
         <section className="mt-8">
