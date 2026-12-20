@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AppearancePreference from "@/features/settings/components/AppearancePreference";
+import { makeLensMap } from "@/components/dashboard/glass-lens";
 import {
   Activity,
   BookOpen,
@@ -61,16 +62,38 @@ function isActive(pathname: string, href: string) {
 export default function AppNav({ role = "owner", alertCount = 0, canSwitch = false }: { role?: string; alertCount?: number; canSwitch?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
   const more = role === "owner" ? moreOwner : moreStaff;
   const main = role === "owner" ? primary : staffPrimary;
   const links = [...main, ...more];
   const moreActive = more.some((item) => isActive(pathname, item.href));
+  const hidden = pathname.startsWith("/onboarding");
+  const [lensMap, setLensMap] = useState("");
 
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
 
-  if (pathname.startsWith("/onboarding")) return null;
+  useEffect(() => {
+    if (hidden) return;
+    const nav = navRef.current;
+    if (!nav) return;
+    let last = "";
+    const apply = () => {
+      const { width, height } = nav.getBoundingClientRect();
+      if (width < 40 || height < 20) return;
+      const url = makeLensMap(width, height);
+      if (!url || url === last) return;
+      last = url;
+      setLensMap(url);
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [hidden]);
+
+  if (hidden) return null;
 
   return (
     <>
@@ -106,7 +129,14 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
       </aside>
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
-        <nav aria-label="Primary" className="brinset-glass-nav pointer-events-auto mx-auto flex h-[68px] max-w-lg items-center gap-1 rounded-full px-1.5">
+        <svg width="0" height="0" aria-hidden="true" className="absolute">
+          <filter id="brinset-glass-refract" x="-8%" y="-35%" width="116%" height="170%" colorInterpolationFilters="sRGB">
+            <feImage href={lensMap || undefined} xlinkHref={lensMap || undefined} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map" />
+            <feDisplacementMap in="SourceGraphic" in2="map" scale="22" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </svg>
+        <nav ref={navRef} data-lens={lensMap ? "on" : undefined} aria-label="Primary" className="brinset-glass-nav pointer-events-auto mx-auto flex h-[68px] max-w-lg items-center gap-1 rounded-full px-1.5">
+          <span className="brinset-glass-plate" aria-hidden="true" />
           {main.map((item) => {
             const active = isActive(pathname, item.href);
             const Icon = item.icon;
@@ -116,7 +146,7 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
                 href={item.href}
                 prefetch
                 aria-current={active ? "page" : undefined}
-                className={`flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[11px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${active ? "bg-[rgba(99,91,255,0.16)] text-[#635BFF] dark:bg-white/15 dark:text-[#C9C4FF]" : "text-[#71717A] dark:text-[#D4D4D8]"}`}
+                className={`relative z-[1] flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[11px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${active ? "bg-[rgba(99,91,255,0.16)] text-[#635BFF] dark:bg-white/15 dark:text-[#C9C4FF]" : "text-[#71717A] dark:text-[#D4D4D8]"}`}
               >
                 <Icon className="h-5 w-5" />
                 {item.label}
@@ -127,7 +157,7 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
             type="button"
             onClick={() => setOpen(true)}
             aria-expanded={open}
-            className={`flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[11px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${moreActive || open ? "bg-[rgba(99,91,255,0.16)] text-[#635BFF] dark:bg-white/15 dark:text-[#C9C4FF]" : "text-[#71717A] dark:text-[#D4D4D8]"}`}
+            className={`relative z-[1] flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[11px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${moreActive || open ? "bg-[rgba(99,91,255,0.16)] text-[#635BFF] dark:bg-white/15 dark:text-[#C9C4FF]" : "text-[#71717A] dark:text-[#D4D4D8]"}`}
           >
             <MoreHorizontal className="h-5 w-5" />
             More
