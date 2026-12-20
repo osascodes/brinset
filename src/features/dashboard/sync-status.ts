@@ -8,6 +8,8 @@ export type HomeSyncSnapshot = {
   pending: number;
   syncing: boolean;
   failed: boolean;
+  /** True only for a few seconds after the server accepted a real queue. */
+  fresh: boolean;
 };
 
 export function syncStatusLabel(input: HomeSyncSnapshot): { label: string; tone: SyncTone } {
@@ -18,9 +20,10 @@ export function syncStatusLabel(input: HomeSyncSnapshot): { label: string; tone:
       : { label: "Offline", tone: "wait" };
   }
   if (input.syncing) return { label: "Syncing…", tone: "sync" };
-  if (input.failed && input.pending > 0) return { label: "Sync needs attention", tone: "alert" };
+  if (input.failed && input.pending > 0) return { label: "Sync failed", tone: "alert" };
   if (input.pending > 0) return { label: `${input.pending} pending`, tone: "wait" };
-  return { label: "Synced", tone: "ok" };
+  if (input.fresh) return { label: "Up to date", tone: "ok" };
+  return { label: "", tone: "muted" };
 }
 
 export function metricAlertCount(value: string) {

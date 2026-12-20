@@ -105,8 +105,11 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
         </nav>
       </aside>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
-        <nav aria-label="Primary" className="pointer-events-auto mx-auto flex h-14 max-w-lg items-center gap-1 rounded-full border border-white/80 bg-white/95 px-1.5 shadow-[0_10px_30px_-14px_rgba(24,24,27,0.45)] supports-[backdrop-filter]:border-white/70 supports-[backdrop-filter]:bg-white/72 supports-[backdrop-filter]:backdrop-blur-xl dark:border-white/10 dark:bg-zinc-950/90 dark:supports-[backdrop-filter]:bg-zinc-950/70">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
+        <nav
+          aria-label="Primary"
+          className="pointer-events-auto mx-auto flex h-[68px] max-w-lg items-center gap-1 rounded-full border border-white/55 bg-[rgba(255,255,255,0.84)] px-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_14px_36px_-18px_rgba(24,24,27,0.4)] backdrop-blur-2xl backdrop-saturate-150 supports-[backdrop-filter]:bg-[rgba(255,255,255,0.46)] dark:border-white/15 dark:bg-[rgba(22,22,26,0.8)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_16px_36px_-16px_rgba(0,0,0,0.7)] dark:supports-[backdrop-filter]:bg-[rgba(16,16,20,0.42)]"
+        >
           {main.map((item) => {
             const active = isActive(pathname, item.href);
             const Icon = item.icon;
@@ -116,9 +119,9 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
                 href={item.href}
                 prefetch
                 aria-current={active ? "page" : undefined}
-                className={`flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${active ? "bg-[#635BFF]/12 text-[#635BFF]" : "text-zinc-500"}`}
+                className={`flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[11px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${active ? "bg-[rgba(99,91,255,0.16)] text-[#635BFF]" : "text-[#71717A] dark:text-[#B5B5BE]"}`}
               >
-                <Icon className="h-[18px] w-[18px]" />
+                <Icon className="h-5 w-5" />
                 {item.label}
               </Link>
             );
@@ -127,9 +130,9 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
             type="button"
             onClick={() => setOpen(true)}
             aria-expanded={open}
-            className={`flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${moreActive || open ? "bg-[#635BFF]/12 text-[#635BFF]" : "text-zinc-500"}`}
+            className={`flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[11px] font-medium leading-none transition-colors duration-200 active:scale-[0.98] ${moreActive || open ? "bg-[rgba(99,91,255,0.16)] text-[#635BFF]" : "text-[#71717A] dark:text-[#B5B5BE]"}`}
           >
-            <MoreHorizontal className="h-[18px] w-[18px]" />
+            <MoreHorizontal className="h-5 w-5" />
             More
           </button>
         </nav>
@@ -138,7 +141,7 @@ export default function AppNav({ role = "owner", alertCount = 0, canSwitch = fal
       {open ? (
         <div className="fixed inset-0 z-50 md:hidden">
           <button type="button" className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} aria-label="Close menu" />
-          <div className="surface-raised absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] rounded-3xl bg-white p-4 shadow-2xl">
+          <div className="surface-raised absolute inset-x-4 bottom-[calc(68px+max(0.75rem,env(safe-area-inset-bottom))+0.5rem)] rounded-3xl bg-white p-4 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <p className="text-lg font-semibold">More</p>
               <button type="button" onClick={() => setOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-100" aria-label="Close">

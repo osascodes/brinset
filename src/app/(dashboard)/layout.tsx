@@ -45,7 +45,7 @@ export default async function DashboardLayout({
       <SyncStock />
       <div className="md:flex">
         <AppNav role={business?.role === "owner" ? "owner" : "staff"} alertCount={alertCount} canSwitch={gate.canSwitch} />
-        <div className="dashboard-main min-w-0 flex-1 pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
+        <div className="dashboard-main min-w-0 flex-1 pb-[calc(100px+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
       </div>
     </div>
   );

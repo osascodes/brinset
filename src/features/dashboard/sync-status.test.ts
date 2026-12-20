@@ -2,26 +2,30 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { groupHomeStats, metricAlertCount, syncStatusLabel } from "./sync-status.ts";
 
-const ready = { ready: true as const };
+const ready = { ready: true as const, fresh: false };
 
-test("synced is only claimed when online, idle, and nothing is queued", () => {
-  assert.deepEqual(syncStatusLabel({ ...ready, online: true, pending: 0, syncing: false, failed: false }), { label: "Synced", tone: "ok" });
-  assert.equal(syncStatusLabel({ ...ready, online: false, pending: 0, syncing: false, failed: false }).label, "Offline");
-  assert.notEqual(syncStatusLabel({ ...ready, online: false, pending: 0, syncing: false, failed: false }).label, "Synced");
+test("being online with an empty queue is not a permanent synced badge", () => {
+  const quiet = syncStatusLabel({ ...ready, online: true, pending: 0, syncing: false, failed: false, fresh: false });
+  assert.equal(quiet.label, "");
+  assert.notEqual(quiet.label, "Synced");
+  assert.notEqual(quiet.label, "Up to date");
+  assert.equal(syncStatusLabel({ ...ready, online: true, pending: 0, syncing: false, failed: false, fresh: true }).label, "Up to date");
 });
 
-test("offline and in-flight queues use the existing pending count", () => {
+test("offline, waiting, in-flight, and failed queues stay distinct from success", () => {
+  assert.equal(syncStatusLabel({ ...ready, online: false, pending: 0, syncing: false, failed: false }).label, "Offline");
   assert.equal(syncStatusLabel({ ...ready, online: false, pending: 2, syncing: false, failed: false }).label, "Offline · 2 pending");
   assert.equal(syncStatusLabel({ ...ready, online: true, pending: 3, syncing: true, failed: false }).label, "Syncing…");
-  assert.equal(syncStatusLabel({ ...ready, online: true, pending: 1, syncing: false, failed: true }).label, "Sync needs attention");
+  assert.equal(syncStatusLabel({ ...ready, online: true, pending: 1, syncing: false, failed: true }).label, "Sync failed");
   assert.equal(syncStatusLabel({ ...ready, online: true, pending: 4, syncing: false, failed: false }).label, "4 pending");
+  assert.notEqual(syncStatusLabel({ ...ready, online: true, pending: 1, syncing: false, failed: true, fresh: true }).label, "Up to date");
 });
 
 test("the status stays quiet until the client can read the real queues", () => {
-  assert.equal(syncStatusLabel({ ready: false, online: true, pending: 0, syncing: false, failed: false }).label, "");
+  assert.equal(syncStatusLabel({ ready: false, online: true, pending: 0, syncing: false, failed: false, fresh: false }).label, "");
 });
 
-test("home metrics keep every figure and split emphasis from alerts", () => {
+test("home metrics keep every figure and the three card rows", () => {
   const grouped = groupHomeStats([
     ["Sales today", "₦12,000"],
     ["Expenses today", "₦2,000"],
@@ -30,10 +34,11 @@ test("home metrics keep every figure and split emphasis from alerts", () => {
     ["Low stock", "0 items"],
     ["Orders to do", "3"],
   ]);
-  assert.deepEqual(grouped.primary.map((item) => item[0]), ["Sales today", "Net profit today"]);
+  assert.deepEqual(
+    [...grouped.primary, ...grouped.secondary, ...grouped.alerts].map((item) => item[0]),
+    ["Sales today", "Net profit today", "Expenses today", "Outstanding debts", "Low stock", "Orders to do"],
+  );
   assert.equal(grouped.primary[1][2], "⚠ 1 item missing cost");
-  assert.deepEqual(grouped.secondary.map((item) => item[0]), ["Expenses today", "Outstanding debts"]);
-  assert.deepEqual(grouped.alerts.map((item) => item[1]), ["0 items", "3"]);
   assert.equal(metricAlertCount("0 items"), 0);
   assert.equal(metricAlertCount("1 item"), 1);
   assert.equal(metricAlertCount("3"), 3);
@@ -48,5 +53,6 @@ test("staff home still shows the metrics they already have", () => {
   ]);
   assert.deepEqual(grouped.primary.map((item) => item[0]), ["Sales today"]);
   assert.deepEqual(grouped.secondary.map((item) => item[0]), ["Outstanding debts"]);
+  assert.deepEqual(grouped.alerts.map((item) => item[0]), ["Low stock", "Orders to do"]);
   assert.equal(metricAlertCount("2 items"), 2);
 });

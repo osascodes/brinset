@@ -411,3 +411,25 @@ html.dark .analytics-surface {
   background-color: #141414 !important;
   border-color: #222222 !important;
 }
+
+/* Home hero cards only. Dark mode must not leave these on a light fill with white type. */
+html.dark .home-sales-card {
+  background-color: #1A1736;
+  border-color: #3A3470;
+}
+html.dark .home-profit-card {
+  background-color: #10241C;
+  border-color: #1C4A36;
+}
+html.dark .home-sales-card .home-figure,
+html.dark .home-profit-card .home-figure {
+  color: #FFFFFF;
+}
+html.dark .home-sales-card .home-label,
+html.dark .home-profit-card .home-label {
+  color: #D8D6EA;
+}
+html.dark .home-sales-card .home-icon,
+html.dark .home-profit-card .home-icon {
+  background-color: rgba(255, 255, 255, 0.08);
+}

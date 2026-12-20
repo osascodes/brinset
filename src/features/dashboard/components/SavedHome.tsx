@@ -58,6 +58,45 @@ function hrefFor(label: string) {
   return "";
 }
 
+function metricSurface(label: string) {
+  if (label.startsWith("Sales")) return "home-sales-card border-[#E4E0FF] bg-[#F3F1FF] dark:border-[#3A3470] dark:bg-[#1A1736]";
+  if (label.startsWith("Net profit")) return "home-profit-card border-[#D7F3E4] bg-[#F2FBF6] dark:border-[#1C4A36] dark:bg-[#10241C]";
+  return "border-zinc-100 bg-[#F4F4F9]";
+}
+
+function MetricCard({ stat }: { stat: HomeStat }) {
+  const [label, value, note] = stat;
+  const tone = getTone(label);
+  const Icon = tone.Icon;
+  const href = hrefFor(label);
+  const debt = label.startsWith("Outstanding") || label.startsWith("Debts");
+  const hero = label.startsWith("Sales") || label.startsWith("Net profit");
+  const count = metricAlertCount(value);
+  const figure = hero
+    ? "text-[1.7rem] tracking-tight text-zinc-950 dark:text-white"
+    : `text-2xl ${label === "Low stock" && count > 0 ? "text-amber-700" : label === "Orders to do" && count > 0 ? "text-rose-600 dark:text-[#FDA4AF]" : "text-zinc-900"}`;
+  const body = (
+    <>
+      <div className="flex items-center gap-2">
+        <span className={`home-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80 shadow-sm ${tone.icon}`}>
+          <Icon className="h-4 w-4" />
+        </span>
+        <p className="home-label min-w-0 text-sm leading-snug text-[#52525B] dark:text-[#D8D6EA]">{label}</p>
+      </div>
+      <p className={`home-figure mt-3 font-semibold ${figure}`}>{value}</p>
+      {note ? <p className="mt-1 text-xs font-medium text-amber-700 dark:text-[#F5C16C]">{note}</p> : null}
+      {debt ? (
+        <Link href="/debts" className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-[#635BFF]">
+          Collect <CtaArrow />
+        </Link>
+      ) : null}
+    </>
+  );
+  const klass = `rounded-2xl border p-4 ${metricSurface(label)}`;
+  if (href && !debt) return <Link href={href} className={klass}>{body}</Link>;
+  return <div className={klass}>{body}</div>;
+}
+
 function getTimeAgo(dateStr?: string) {
   if (!dateStr) return "";
   const d = new Date(dateStr);
@@ -201,6 +240,8 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
   const activity = [...salesItems, ...costItems, ...orderItems, ...debtItems, ...paymentItems]
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     .slice(0, 6);
+  const overview = groupHomeStats(saved.stats as HomeStat[]);
+  const overviewCards = [...overview.primary, ...overview.secondary, ...overview.alerts];
 
   return (
     <main className="px-4 py-5 md:px-8">
@@ -217,11 +258,11 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
               <h1 className="text-lg font-semibold">{saved.name}</h1>
               <p className="text-sm text-zinc-500">{saved.role === "owner" ? "Owner" : saved.role.charAt(0).toUpperCase() + saved.role.slice(1)} · {saved.welcome.replace("Welcome, ", "")}</p>
               {sync.label ? (
-                <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-zinc-500" role="status" aria-live="polite">
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-[#71717A] dark:text-[#C4C4CC]" role="status" aria-live="polite">
                   <span className={`h-1.5 w-1.5 rounded-full ${sync.tone === "ok" ? "bg-emerald-500" : sync.tone === "alert" ? "bg-rose-500" : sync.tone === "sync" ? "animate-pulse bg-[#635BFF]" : "bg-amber-500"}`} aria-hidden="true" />
                   {sync.label}
                 </p>
-              ) : <span className="mt-0.5 block h-4" aria-hidden="true" />}
+              ) : null}
             </div>
           </div>
           <div className="relative flex items-center gap-2">
@@ -309,30 +350,29 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
         ) : null}
 
         {/* Record sale stays the primary action. Share and the store stay available beside it. */}
-        <div className="mt-4 space-y-2">
+        <div className="mt-4 flex items-center gap-2">
           <Link
             href="/sales"
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#635BFF] px-4 text-sm font-semibold text-white shadow-md shadow-[#635BFF]/25 transition active:scale-[0.98]"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#635BFF] px-3.5 text-sm font-semibold text-white shadow-sm shadow-[#635BFF]/20 active:scale-[0.98]"
           >
             <Plus className="h-4 w-4" />
             Record Sale
           </Link>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={share}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 shadow-sm active:scale-[0.98]"
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4 fill-[#635BFF]"><path d="M20.5 3.5A11 11 0 0 0 2.1 17.2L1 23l5.9-1.1A11 11 0 0 0 20.5 3.5zm-8.5 17a9.1 9.1 0 0 1-4.6-1.3l-.3-.2-3.5.7.7-3.4-.2-.3A9.1 9.1 0 1 1 12 20.5zm5-6.8c-.3-.1-1.6-.8-1.8-.9s-.4-.1-.6.1-.7.9-.8 1-.3.2-.6.1a7.4 7.4 0 0 1-2.2-1.4 8.2 8.2 0 0 1-1.5-1.9c-.2-.3 0-.4.1-.6l.4-.5.2-.3a.5.5 0 0 0 0-.5c0-.1-.6-1.4-.8-1.9s-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1.1 2.7 11.5 11.5 0 0 0 4.4 3.9 15 15 0 0 0 1.5.6 3.6 3.6 0 0 0 1.7.1 2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.6-.3z"/></svg>
-              Share summary
-            </button>
-            <Link
-              href="/storefront"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 shadow-sm active:scale-[0.98]"
-            >
-              <Store className="h-4 w-4 text-[#635BFF]" /> Open store
-            </Link>
-          </div>
+          <button
+            type="button"
+            onClick={share}
+            className="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-2 text-[13px] font-semibold text-zinc-800 shadow-sm active:scale-[0.98]"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 fill-[#635BFF]"><path d="M20.5 3.5A11 11 0 0 0 2.1 17.2L1 23l5.9-1.1A11 11 0 0 0 20.5 3.5zm-8.5 17a9.1 9.1 0 0 1-4.6-1.3l-.3-.2-3.5.7.7-3.4-.2-.3A9.1 9.1 0 1 1 12 20.5zm5-6.8c-.3-.1-1.6-.8-1.8-.9s-.4-.1-.6.1-.7.9-.8 1-.3.2-.6.1a7.4 7.4 0 0 1-2.2-1.4 8.2 8.2 0 0 1-1.5-1.9c-.2-.3 0-.4.1-.6l.4-.5.2-.3a.5.5 0 0 0 0-.5c0-.1-.6-1.4-.8-1.9s-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1.1 2.7 11.5 11.5 0 0 0 4.4 3.9 15 15 0 0 0 1.5.6 3.6 3.6 0 0 0 1.7.1 2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.6-.3z"/></svg>
+            <span className="truncate">Share summary</span>
+          </button>
+          <Link
+            href="/storefront"
+            className="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-2 text-[13px] font-semibold text-zinc-800 shadow-sm active:scale-[0.98]"
+          >
+            <Store className="h-4 w-4 shrink-0 text-[#635BFF]" />
+            <span className="truncate">Open store</span>
+          </Link>
         </div>
         {shareError ? <p className="mt-2 text-sm text-rose-600">{shareError}</p> : null}
 
@@ -353,68 +393,11 @@ export default function SavedHome({ snapshot, offline = false, unreadAlerts = 0,
           </label>
         </div>
 
-        {/* Upgrade 1 — Uniform #F4F4F9 KPI cards with crisp #635BFF icons */}
-        {(() => {
-          const grouped = groupHomeStats(saved.stats as HomeStat[]);
-          const card = (stat: HomeStat, emphasis: "primary" | "secondary") => {
-            const [label, value, note] = stat;
-            const tone = getTone(label);
-            const Icon = tone.Icon;
-            const href = hrefFor(label);
-            const debt = label.startsWith("Outstanding") || label.startsWith("Debts");
-            const tint = label.startsWith("Sales") ? "bg-[#F3F1FF]" : label.startsWith("Net profit") ? "bg-[#F2FBF6]" : tone.wrap;
-            const body = (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className={`flex h-8 w-8 items-center justify-center rounded-full bg-white/80 shadow-sm ${tone.icon}`}>
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <p className="text-sm text-zinc-500">{label}</p>
-                </div>
-                <p className={emphasis === "primary" ? "mt-3 text-[1.7rem] font-semibold tracking-tight text-zinc-950" : "mt-3 text-2xl font-semibold text-zinc-900"}>{value}</p>
-                {note ? <p className="mt-1 text-xs font-medium text-amber-700">{note}</p> : null}
-                {debt ? (
-                  <Link href="/debts" className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-[#635BFF]">
-                    Collect <CtaArrow />
-                  </Link>
-                ) : null}
-              </>
-            );
-            const klass = `rounded-2xl ${tint} p-4 border border-zinc-100 ${grouped[emphasis === "primary" ? "primary" : "secondary"].length === 1 ? "col-span-2" : ""}`;
-            if (href && !debt) return <Link key={label} href={href} className={klass}>{body}</Link>;
-            return <div key={label} className={klass}>{body}</div>;
-          };
-          return (
-            <>
-              {grouped.primary.length > 0 ? <div className="mt-3 grid grid-cols-2 gap-3">{grouped.primary.map((stat) => card(stat, "primary"))}</div> : null}
-              {grouped.secondary.length > 0 ? <div className="mt-3 grid grid-cols-2 gap-3">{grouped.secondary.map((stat) => card(stat, "secondary"))}</div> : null}
-              {grouped.alerts.length > 0 ? (
-                <div className="mt-3 flex gap-2">
-                  {grouped.alerts.map(([label, value]) => {
-                    const count = metricAlertCount(value);
-                    const hot = count > 0;
-                    const orders = label === "Orders to do";
-                    const tone = getTone(label);
-                    const Icon = tone.Icon;
-                    const href = hrefFor(label);
-                    const chip = hot
-                      ? orders
-                        ? "border-rose-200 bg-rose-50 text-rose-700"
-                        : "border-amber-200 bg-amber-50 text-amber-800"
-                      : "border-zinc-200 bg-white text-zinc-500";
-                    return (
-                      <Link key={label} href={href} className={`inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold active:scale-[0.98] ${chip}`}>
-                        <Icon className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{label}</span>
-                        <span className="shrink-0 tabular-nums">{value}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              ) : null}
-            </>
-          );
-        })()}
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          {overviewCards.map((stat) => (
+            <MetricCard key={stat[0]} stat={stat} />
+          ))}
+        </div>
 
         {/* Upgrade 3 — Recent activity with clean pastel circular badges, matching target mockup 1 */}
         <section className="mt-8">
