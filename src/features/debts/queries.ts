@@ -20,7 +20,7 @@ export async function getDebts() {
   const supabase = await createServerSupabase();
   const { data } = await supabase
     .from("debts")
-    .select("id, amount, paid, note, created_at, status, due_date, sales(status), customers(name, phone), debt_payments(id, amount, kind, created_at)")
+    .select("id, customer_id, amount, paid, note, created_at, status, due_date, sales(status), customers(name, phone), debt_payments(id, amount, kind, created_at)")
     .eq("business_id", business.id)
     .order("created_at", { ascending: false });
   return (data ?? []).map((debt) => {

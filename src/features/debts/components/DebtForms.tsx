@@ -3,8 +3,10 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createCustomerAction, createDebtAction, recordPaymentAction } from "@/features/debts/actions";
+import { paymentFieldControls, resolvePaymentSubmission } from "@/features/debts/payment";
 import { actionMessage, showPending } from "@/lib/action-message";
-import { readDebtQueue, writeDebtQueue } from "@/features/debts/offline";
+import { lagosDateKey, resolveDueDate } from "@/lib/dates";
+import { enqueueDebtPayment, readDebtQueue, writeDebtQueue } from "@/features/debts/offline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +24,8 @@ export function DebtForm({ customers, onRecorded }: { customers: Customer[]; onR
   const [selected, setSelected] = useState("");
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const [dueMode, setDueMode] = useState<"none" | "today" | "tomorrow" | "custom">("none");
+  const [dueDate, setDueDate] = useState("");
   const submitting = useRef(false);
 
   const addCustomer = async () => {
@@ -70,6 +74,13 @@ export function DebtForm({ customers, onRecorded }: { customers: Customer[]; onR
       }}
       action={async (formData) => {
         try {
+          const due = resolveDueDate(String(formData.get("due_mode") || dueMode), String(formData.get("due_date") || dueDate), lagosDateKey());
+          if (!due.ok) {
+            setErrorMessage(due.message);
+            return;
+          }
+          formData.set("due_mode", dueMode);
+          formData.set("due_date", due.dueDate || "");
           const result = await createDebtAction(formData);
           if (!result.ok) {
             setErrorMessage(result.message);
@@ -115,6 +126,26 @@ export function DebtForm({ customers, onRecorded }: { customers: Customer[]; onR
         <Label className="text-zinc-600">Note</Label>
         <Input name="note" placeholder="Add a note" />
       </div>
+      <div className="space-y-2">
+        <Label className="text-zinc-600">Due date</Label>
+        <input type="hidden" name="due_mode" value={dueMode} />
+        <input type="hidden" name="due_date" value={dueMode === "custom" ? dueDate : ""} />
+        <div className="grid grid-cols-2 gap-2">
+          {(["none", "today", "tomorrow", "custom"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setDueMode(mode)}
+              className={`h-10 rounded-lg border text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF] ${dueMode === mode ? "border-[#635BFF] bg-[#635BFF] text-white" : "border-zinc-200 text-zinc-700"}`}
+            >
+              {mode === "none" ? "No date" : mode === "today" ? "Due today" : mode === "tomorrow" ? "Due tomorrow" : "Pick a date"}
+            </button>
+          ))}
+        </div>
+        {dueMode === "custom" ? (
+          <Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} required />
+        ) : null}
+      </div>
       <Button type="submit" className="w-full bg-[#635BFF] text-white" disabled={pending || savingCustomer || list.length === 0}>{pending ? "Saving debt…" : saved ? "Debt recorded" : "Save debt"}</Button>
     </form>
   );
@@ -126,7 +157,9 @@ export function PaymentForm({ debtId, name = "Customer", balance, onPaid, varian
   const [pending, setPending] = useState(false);
   const [paid, setPaid] = useState(false);
   const submitting = useRef(false);
+  const captured = useRef("");
   const stacked = variant === "stack";
+  const controls = paymentFieldControls(pending);
 
   return (
     <form
@@ -136,6 +169,8 @@ export function PaymentForm({ debtId, name = "Customer", balance, onPaid, varian
           event.preventDefault();
           return;
         }
+        const field = event.currentTarget.elements.namedItem("payment");
+        captured.current = field instanceof HTMLInputElement ? field.value : "";
         submitting.current = true;
         showPending(() => {
           setNotice("");
@@ -146,17 +181,15 @@ export function PaymentForm({ debtId, name = "Customer", balance, onPaid, varian
       }}
       action={async (formData) => {
         try {
-          const payment = Number(formData.get("payment") || 0);
-          if (payment <= 0) {
-            setErrorMessage("Payment must be more than 0");
+          const decision = resolvePaymentSubmission(formData, captured.current, balance);
+          if (!decision.ok) {
+            setErrorMessage(decision.message);
             return;
           }
-          if (payment > balance) {
-            setErrorMessage("Payment is more than what is left");
-            return;
-          }
+          const payment = decision.amount;
           if (!navigator.onLine) {
-            writeDebtQueue([...readDebtQueue(), { id: crypto.randomUUID(), debtId, name, payment }]);
+            const paymentId = crypto.randomUUID();
+            writeDebtQueue(enqueueDebtPayment(readDebtQueue(), { id: paymentId, debtId, name, payment }));
             setPaid(true);
             onPaid?.(payment);
             setNotice("Saved on this phone.");
@@ -184,13 +217,13 @@ export function PaymentForm({ debtId, name = "Customer", balance, onPaid, varian
       {stacked ? (
         <div className="space-y-1.5">
           <Label htmlFor={`payment-${debtId}`}>Payment amount</Label>
-          <Input id={`payment-${debtId}`} name="payment" type="number" min="1" max={balance} step="0.01" placeholder="0" className="h-11" disabled={pending} required />
+          <Input id={`payment-${debtId}`} name="payment" type="number" min="0.01" max={balance} step="0.01" placeholder="0" className="h-11" readOnly={controls.amountReadOnly} disabled={controls.amountDisabled} required />
           <p className="text-xs text-zinc-500">Outstanding ₦{balance.toLocaleString("en-NG")}. This payment is dated when it is saved.</p>
         </div>
       ) : (
-        <Input name="payment" type="number" min="1" step="0.01" placeholder="Payment" className="h-9" disabled={pending} />
+        <Input name="payment" type="number" min="0.01" step="0.01" placeholder="Payment" className="h-9" readOnly={controls.amountReadOnly} disabled={controls.amountDisabled} />
       )}
-      <Button type="submit" className={stacked ? "h-11 w-full bg-[#635BFF] text-white hover:bg-[#5146ff]" : "h-9 bg-[#635BFF] text-white hover:bg-[#5146ff]"} disabled={balance <= 0 || pending}>{pending ? "Recording payment…" : paid ? "Payment recorded" : "Record payment"}</Button>
+      <Button type="submit" className={stacked ? "h-11 w-full bg-[#635BFF] text-white hover:bg-[#5146ff]" : "h-9 bg-[#635BFF] text-white hover:bg-[#5146ff]"} disabled={balance <= 0 || controls.submitDisabled}>{pending ? "Recording payment…" : paid ? "Payment recorded" : "Record payment"}</Button>
       {errorMessage ? <p className="text-xs text-rose-600">{errorMessage}</p> : null}
       {notice ? <p className="text-xs text-zinc-500">{notice}</p> : null}
     </form>

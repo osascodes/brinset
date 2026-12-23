@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { recordPaymentAction } from "@/features/debts/actions";
-import { readDebtQueue, writeDebtQueue } from "@/features/debts/offline";
+import { readDebtQueue, unsyncedDebtPayments, writeDebtQueue } from "@/features/debts/offline";
 import { emitSyncPhase } from "@/features/dashboard/home-sync";
 
 export default function SyncPayments() {
@@ -16,18 +16,19 @@ export default function SyncPayments() {
       const queue = readDebtQueue();
       if (queue.length === 0) return;
       emitSyncPhase("syncing");
-      const remaining = [];
+      const outcomes: { id: string; ok: boolean }[] = [];
       for (const payment of queue) {
         const formData = new FormData();
         formData.set("debt_id", payment.debtId);
         formData.set("payment", String(payment.payment));
         try {
           const result = await recordPaymentAction(formData);
-          if (!result.ok) remaining.push(payment);
+          outcomes.push({ id: payment.id, ok: result.ok });
         } catch {
-          remaining.push(payment);
+          outcomes.push({ id: payment.id, ok: false });
         }
       }
+      const remaining = unsyncedDebtPayments(queue, outcomes);
       writeDebtQueue(remaining);
       emitSyncPhase(remaining.length === 0 ? "idle" : "attention");
       if (remaining.length === 0) {

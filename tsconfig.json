@@ -30,5 +30,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "src/features/staff/status.test.ts", "src/features/staff/invite.test.ts", "src/features/staff/invite-plan.test.ts", "src/features/customers/rules.test.ts", "src/features/customers/activity.test.ts", "src/features/orders/status.test.ts", "src/features/sales/sync-queue.test.ts", "src/features/sales/close-date.test.ts", "src/features/analytics/summary-layout.test.ts", "src/features/dashboard/sync-status.test.ts", "src/features/debts/filters.test.ts"]
+  "exclude": ["node_modules", "src/features/staff/status.test.ts", "src/features/staff/invite.test.ts", "src/features/staff/invite-plan.test.ts", "src/features/customers/rules.test.ts", "src/features/customers/activity.test.ts", "src/features/orders/status.test.ts", "src/features/sales/sync-queue.test.ts", "src/features/sales/close-date.test.ts", "src/features/analytics/summary-layout.test.ts", "src/features/dashboard/sync-status.test.ts", "src/features/debts/filters.test.ts", "src/features/debts/payment.test.ts"]
 }

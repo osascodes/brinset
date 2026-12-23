@@ -5,6 +5,8 @@ import { getCurrentBusiness } from "@/features/business/queries";
 import { refuseInactiveAccess } from "@/features/staff/access";
 import { revalidatePath } from "next/cache";
 import { matchCustomerForDebt } from "@/features/customers/rules";
+import { serverPaymentDecision } from "@/features/debts/payment";
+import { lagosDateKey, resolveDueDate } from "@/lib/dates";
 
 type DebtResult = { ok: true } | { ok: false; message: string };
 type CustomerDebtResult = { ok: true; id: string; name: string } | { ok: false; message: string };
@@ -65,8 +67,10 @@ export async function createDebtAction(formData: FormData): Promise<DebtResult> 
   const customerId = String(formData.get("customer_id") || "");
   const amount = Number(formData.get("amount") || 0);
   const note = String(formData.get("note") || "").trim();
+  const due = resolveDueDate(String(formData.get("due_mode") || "none"), String(formData.get("due_date") || ""), lagosDateKey());
   if (!customerId) return fail("Pick a customer");
   if (amount <= 0) return fail("Amount must be greater than 0");
+  if (!due.ok) return fail(due.message);
 
   const access = await operableBusiness();
   if (!access.ok) return access;
@@ -88,6 +92,7 @@ export async function createDebtAction(formData: FormData): Promise<DebtResult> 
     customer_id: customerId,
     amount,
     note: note || null,
+    due_date: due.dueDate,
   });
   if (error) return fail(error.message || "Could not save the debt.");
   revalidatePath("/debts");
@@ -97,9 +102,8 @@ export async function createDebtAction(formData: FormData): Promise<DebtResult> 
 
 export async function recordPaymentAction(formData: FormData): Promise<DebtResult> {
   const debtId = String(formData.get("debt_id") || "");
-  const payment = Number(formData.get("payment") || 0);
+  const rawPayment = String(formData.get("payment") ?? "");
   if (!debtId) return fail("Missing debt");
-  if (payment <= 0) return fail("Payment must be greater than 0");
 
   const access = await operableBusiness();
   if (!access.ok) return access;
@@ -108,14 +112,21 @@ export async function recordPaymentAction(formData: FormData): Promise<DebtResul
   const supabase = await createServerSupabase();
   const { data: debt, error: readError } = await supabase
     .from("debts")
-    .select("id, amount, paid")
+    .select("id, amount, paid, status")
     .eq("id", debtId)
     .eq("business_id", business.id)
     .maybeSingle();
   if (readError) return fail(readError.message || "Could not read the debt.");
   if (!debt) return fail("Debt not found");
 
-  const { error } = await supabase.rpc("record_debt_payment", { p_debt_id: debt.id, p_amount: payment });
+  const decision = serverPaymentDecision(rawPayment, {
+    amount: Number(debt.amount),
+    paid: Number(debt.paid),
+    status: debt.status || "open",
+  });
+  if (!decision.ok) return fail(decision.message);
+
+  const { error } = await supabase.rpc("record_debt_payment", { p_debt_id: debt.id, p_amount: decision.amount });
   if (error) return fail(error.message || "Could not record the payment.");
   revalidatePath("/debts");
   revalidatePath("/dashboard");

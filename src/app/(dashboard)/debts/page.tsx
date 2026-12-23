@@ -55,6 +55,7 @@ export default async function DebtsPage() {
     const payments = Array.isArray(debt.debt_payments) ? debt.debt_payments : [];
     return {
       id: debt.id,
+      customerId: debt.customer_id,
       name: customer?.name || "Customer",
       note: debt.note || "",
       balance,

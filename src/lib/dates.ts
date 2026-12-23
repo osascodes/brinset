@@ -50,6 +50,23 @@ export function monthEndKey(key: string) {
   return last.toISOString().slice(0, 10);
 }
 
+export function resolveDueDate(mode: string, custom: string, today: string) {
+  if (mode === "none" || mode === "") return { ok: true as const, dueDate: null as string | null };
+  if (mode === "today") {
+    if (!isDateKey(today)) return { ok: false as const, message: "Choose a valid due date" };
+    return { ok: true as const, dueDate: today };
+  }
+  if (mode === "tomorrow") {
+    if (!isDateKey(today)) return { ok: false as const, message: "Choose a valid due date" };
+    return { ok: true as const, dueDate: addDateKey(today, 1) };
+  }
+  if (mode === "custom") {
+    if (!isDateKey(custom)) return { ok: false as const, message: "Choose a valid due date" };
+    return { ok: true as const, dueDate: custom };
+  }
+  return { ok: false as const, message: "Choose a valid due date" };
+}
+
 export function formatLagosTime(value?: string | Date | null) {
   if (!value) return "";
   const date = value instanceof Date ? value : new Date(value);
