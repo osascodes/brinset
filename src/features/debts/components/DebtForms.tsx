@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createCustomerAction, createDebtAction, recordPaymentAction } from "@/features/debts/actions";
 import { actionMessage, showPending } from "@/lib/action-message";
 import { readDebtQueue, writeDebtQueue } from "@/features/debts/offline";
@@ -10,7 +11,8 @@ import { Label } from "@/components/ui/label";
 
 type Customer = { id: string; name: string; phone: string | null };
 
-export function DebtForm({ customers }: { customers: Customer[] }) {
+export function DebtForm({ customers, onRecorded }: { customers: Customer[]; onRecorded?: () => void }) {
+  const router = useRouter();
   const [errorMessage, setErrorMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [savingCustomer, setSavingCustomer] = useState(false);
@@ -53,7 +55,7 @@ export function DebtForm({ customers }: { customers: Customer[] }) {
 
   return (
     <form
-      className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5"
+      className="space-y-3"
       onSubmit={(event) => {
         if (submitting.current) {
           event.preventDefault();
@@ -74,6 +76,8 @@ export function DebtForm({ customers }: { customers: Customer[] }) {
             return;
           }
           setSaved(true);
+          onRecorded?.();
+          router.refresh();
           window.setTimeout(() => setSaved(false), 2000);
         } catch (error: unknown) {
           setErrorMessage(actionMessage(error, "Could not save the debt."));
@@ -83,8 +87,7 @@ export function DebtForm({ customers }: { customers: Customer[] }) {
         }
       }}
     >
-      <h2 className="font-semibold text-zinc-950">Record debt</h2>
-      {errorMessage ? <p className="text-sm text-red-400">{errorMessage}</p> : null}
+      {errorMessage ? <p className="text-sm text-rose-600">{errorMessage}</p> : null}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <Label className="text-zinc-600">Customer</Label>
@@ -117,16 +120,17 @@ export function DebtForm({ customers }: { customers: Customer[] }) {
   );
 }
 
-export function PaymentForm({ debtId, name = "Customer", balance, onPaid }: { debtId: string; name?: string; balance: number; onPaid?: (amount: number) => void }) {
+export function PaymentForm({ debtId, name = "Customer", balance, onPaid, variant = "inline" }: { debtId: string; name?: string; balance: number; onPaid?: (amount: number) => void; variant?: "inline" | "stack" }) {
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [paid, setPaid] = useState(false);
   const submitting = useRef(false);
+  const stacked = variant === "stack";
 
   return (
     <form
-      className="mt-3 flex flex-wrap items-center gap-2"
+      className={stacked ? "space-y-4" : "mt-3 flex flex-wrap items-center gap-2"}
       onSubmit={(event) => {
         if (submitting.current) {
           event.preventDefault();
@@ -177,10 +181,18 @@ export function PaymentForm({ debtId, name = "Customer", balance, onPaid }: { de
       }}
     >
       <input type="hidden" name="debt_id" value={debtId} />
-      <Input name="payment" type="number" min="1" step="0.01" placeholder="Payment" className="h-9" disabled={pending} />
-      <Button type="submit" className="h-9 bg-[#635BFF] text-white" disabled={balance <= 0 || pending}>{pending ? "Recording payment…" : paid ? "Payment recorded" : "Pay"}</Button>
-      {errorMessage ? <span className="text-xs text-rose-600">{errorMessage}</span> : null}
-      {notice ? <span className="text-xs text-zinc-500">{notice}</span> : null}
+      {stacked ? (
+        <div className="space-y-1.5">
+          <Label htmlFor={`payment-${debtId}`}>Payment amount</Label>
+          <Input id={`payment-${debtId}`} name="payment" type="number" min="1" max={balance} step="0.01" placeholder="0" className="h-11" disabled={pending} required />
+          <p className="text-xs text-zinc-500">Outstanding ₦{balance.toLocaleString("en-NG")}. This payment is dated when it is saved.</p>
+        </div>
+      ) : (
+        <Input name="payment" type="number" min="1" step="0.01" placeholder="Payment" className="h-9" disabled={pending} />
+      )}
+      <Button type="submit" className={stacked ? "h-11 w-full bg-[#635BFF] text-white hover:bg-[#5146ff]" : "h-9 bg-[#635BFF] text-white hover:bg-[#5146ff]"} disabled={balance <= 0 || pending}>{pending ? "Recording payment…" : paid ? "Payment recorded" : "Record payment"}</Button>
+      {errorMessage ? <p className="text-xs text-rose-600">{errorMessage}</p> : null}
+      {notice ? <p className="text-xs text-zinc-500">{notice}</p> : null}
     </form>
   );
 }
