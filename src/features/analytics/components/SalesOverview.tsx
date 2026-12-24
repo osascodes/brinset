@@ -3,18 +3,9 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, ChevronDown } from "lucide-react";
+import { analyticsRangeOptions, chartRangeLabel } from "@/features/analytics/range-label";
 
 type ChartDay = { key: string; label: string; date: number; total: number };
-
-const OPTIONS = [
-  { id: "today", label: "Today" },
-  { id: "yesterday", label: "Yesterday" },
-  { id: "7", label: "Last 7 days" },
-  { id: "30", label: "Last 30 days" },
-  { id: "week", label: "This week" },
-  { id: "month", label: "This month" },
-  { id: "custom", label: "Custom date range" },
-];
 
 function formatMoneyShort(value: number) {
   const amount = Math.abs(Number(value) || 0);
@@ -45,13 +36,6 @@ function niceScale(max: number) {
   return { max: top || step, ticks };
 }
 
-function formatRange(from: string, to: string) {
-  const start = new Date(`${from}T00:00:00`);
-  const end = new Date(`${to}T00:00:00`);
-  if (from === to) return start.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" });
-  return `${start.toLocaleDateString("en-NG", { day: "numeric", month: "short" })} – ${end.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}`;
-}
-
 export default function SalesOverview({ days, from, to, range }: { days: ChartDay[]; from: string; to: string; range: string }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -63,11 +47,11 @@ export default function SalesOverview({ days, from, to, range }: { days: ChartDa
   const endRef = useRef<HTMLInputElement>(null);
   const scale = useMemo(() => niceScale(Math.max(...days.map((day) => day.total), 0)), [days]);
   const hasSales = days.some((day) => day.total > 0);
-  const label = activeRange === "custom" ? formatRange(from, to) : OPTIONS.find((option) => option.id === activeRange)?.label || "Last 7 days";
+  const label = chartRangeLabel(activeRange, from, to);
 
   useEffect(() => {
     if (!open) return;
-    OPTIONS.forEach((option) => {
+    analyticsRangeOptions.forEach((option) => {
       if (option.id !== "custom") router.prefetch(`/analytics?range=${option.id}`);
     });
   }, [open, router]);
@@ -104,7 +88,7 @@ export default function SalesOverview({ days, from, to, range }: { days: ChartDa
   }
 
   return (
-    <section className="analytics-surface relative mt-5 w-full min-w-0 overflow-visible rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#141414]">
+    <section className="analytics-surface relative h-full w-full min-w-0 overflow-visible rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#141414]">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-semibold">Sales overview</h2>
         <div className="relative">
@@ -122,7 +106,7 @@ export default function SalesOverview({ days, from, to, range }: { days: ChartDa
               className="surface-raised absolute right-0 top-11 z-40 max-h-56 w-52 max-w-[calc(100vw-2.5rem)] touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-zinc-200 bg-white p-2 shadow-lg"
               onTouchMove={(event) => event.stopPropagation()}
             >
-              {OPTIONS.map((option) => (
+              {analyticsRangeOptions.map((option) => (
                 <button
                   key={option.id}
                   type="button"

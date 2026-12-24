@@ -3,10 +3,11 @@ import { getCurrentBusiness } from "@/features/business/queries";
 import { getProducts } from "@/features/inventory/queries";
 import { addDateKey, lagosDateKey, lagosDayRange, monthEndKey, monthStartKey, weekStartKey } from "@/lib/dates";
 import { netProfit, summarizeSales } from "@/features/finance/math";
+import { expensesForBusiness, groupExpensesByCategory, type ExpenseAmountRow } from "@/features/analytics/expenses";
 
 type SaleItem = { sale_id?: string; name: string; quantity: number; price: number; cost_price: number | null };
 type Sale = { id: string; total: number; created_at: string; sale_items: SaleItem[] | null };
-type Expense = { amount: number; created_at: string };
+type Expense = ExpenseAmountRow & { amount: number; created_at: string };
 
 const empty = {
   weekSales: 0,
@@ -30,6 +31,7 @@ const empty = {
   prevCollectedThisWeek: 0,
   outstandingDebts: 0,
   prevOutstandingDebts: null as number | null,
+  expenseSlices: [] as { category: string; amount: number; percent: number }[],
 };
 
 function inRange(createdAt: string, from: Date, to: Date) {
@@ -97,7 +99,7 @@ export async function getAnalytics(from?: string, to?: string, range?: string) {
       .gte("created_at", fetchStart.toISOString()),
     supabase
       .from("expenses")
-      .select("amount, created_at")
+      .select("amount, created_at, category, business_id")
       .eq("business_id", business.id)
       .gte("created_at", fetchStart.toISOString()),
     getProducts(),
@@ -114,7 +116,7 @@ export async function getAnalytics(from?: string, to?: string, range?: string) {
   const rows = ((sales ?? []) as (Sale & { status?: string; sale_items?: SaleItem[] | null })[])
     .filter((sale) => sale.status !== "voided")
     .map((sale) => ({ ...sale, sale_items: costsBySale.get(sale.id) ?? sale.sale_items ?? [] }));
-  const expenseRows = (expenses ?? []) as Expense[];
+  const expenseRows = expensesForBusiness((expenses ?? []) as Expense[], business.id);
   const weekSales = sumSales(rows, weekRange.from, weekRange.to);
   const monthSales = sumSales(rows, monthRange.from, monthRange.to);
   const prevWeekSales = sumSales(rows, prevWeekRange.from, prevWeekRange.to);
@@ -158,6 +160,7 @@ export async function getAnalytics(from?: string, to?: string, range?: string) {
 
   const chartRange = lagosDayRange(rangeStart);
   const chartEnd = lagosDayRange(addDateKey(rangeEnd, 1)).start;
+  const expenseChart = groupExpensesByCategory(expenseRows, chartRange.start, chartEnd);
   const productTotals = new Map<string, { name: string; quantity: number; amount: number; image: string }>();
   for (const sale of rows) {
     if (!inRange(sale.created_at, chartRange.start, chartEnd)) continue;
@@ -247,5 +250,6 @@ export async function getAnalytics(from?: string, to?: string, range?: string) {
     prevCollectedThisWeek,
     outstandingDebts,
     prevOutstandingDebts,
+    expenseSlices: expenseChart.slices,
   };
 }

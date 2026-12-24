@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import ExpenseDonut from "@/features/analytics/components/ExpenseDonut";
+import { expenseSnapshotView, type ExpenseSlice } from "@/features/analytics/expenses";
 
 type Day = { label: string; total: number };
 type Product = { name: string; quantity?: number; amount?: number; stock?: number };
@@ -12,6 +14,8 @@ type Snapshot = {
   days: Day[];
   topProducts: Product[];
   lowStock: Product[];
+  expenseBreakdown?: ExpenseSlice[] | null;
+  expenseRangeLabel?: string;
 };
 
 const KEY = "bizflow-stats";
@@ -46,6 +50,7 @@ export default function SavedStats({ snapshot, offline = false }: { snapshot?: S
 
   const left = saved.weekSales - saved.weekCosts;
   const max = Math.max(...saved.days.map((day) => day.total), 1);
+  const expenses = expenseSnapshotView(saved);
   const cards = [
     ["This week", saved.weekSales],
     ["This month", saved.monthSales],
@@ -84,6 +89,16 @@ export default function SavedStats({ snapshot, offline = false }: { snapshot?: S
             })}
           </div>
         </section>
+        {expenses.status === "unavailable" ? (
+          <section className="mt-6 rounded-lg border border-zinc-200 bg-white p-5">
+            <h2 className="font-semibold text-zinc-950">Expenses by category</h2>
+            <p className="mt-3 text-sm text-zinc-500">Expense categories are not available offline.</p>
+          </section>
+        ) : (
+          <div className="mt-6">
+            <ExpenseDonut slices={expenses.slices} rangeLabel={saved.expenseRangeLabel || "Last saved period"} />
+          </div>
+        )}
         <div className="mt-6 grid gap-4 lg:grid-cols-2">
           <section className="rounded-lg border border-zinc-200 bg-white p-5">
             <h2 className="font-semibold text-zinc-950">Top products this month</h2>

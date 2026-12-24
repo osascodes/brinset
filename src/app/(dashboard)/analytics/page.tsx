@@ -5,8 +5,10 @@ import { getCurrentBusiness } from "@/features/business/queries";
 import { getAnalytics } from "@/features/analytics/queries";
 import SavedStats from "@/features/analytics/components/SavedStats";
 import SalesOverview from "@/features/analytics/components/SalesOverview";
+import ExpenseDonut from "@/features/analytics/components/ExpenseDonut";
 import { BarChart2, CalendarRange, Receipt, Scale, TrendingUp, Wallet } from "lucide-react";
-import { analyticsSummaryGridClass } from "@/features/analytics/summary-layout";
+import { analyticsChartsGridClass, analyticsSummaryGridClass } from "@/features/analytics/summary-layout";
+import { chartRangeLabel } from "@/features/analytics/range-label";
 
 // Helper: compute a capped period-over-period % change.
 // Revenue/profit: green when positive, red when negative.
@@ -139,6 +141,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           days: analytics.days,
           topProducts: analytics.topProducts,
           lowStock: analytics.lowStock,
+          expenseBreakdown: analytics.expenseSlices,
+          expenseRangeLabel: chartRangeLabel(analytics.chartRange || "7", analytics.chartFrom, analytics.chartTo),
         }}
       />
     <main className="w-full overflow-x-hidden px-4 py-6 pb-24 md:px-8">
@@ -181,7 +185,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           })}
         </div>
 
-        <SalesOverview days={analytics.chartDays} from={analytics.chartFrom} to={analytics.chartTo} range={analytics.chartRange || "7"} />
+        <div className={analyticsChartsGridClass}>
+          <SalesOverview days={analytics.chartDays} from={analytics.chartFrom} to={analytics.chartTo} range={analytics.chartRange || "7"} />
+          <ExpenseDonut slices={analytics.expenseSlices} rangeLabel={chartRangeLabel(analytics.chartRange || "7", analytics.chartFrom, analytics.chartTo)} />
+        </div>
 
         {/* Top-selling products — immediately visible after compact chart */}
         <section className="analytics-card mt-4 rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#222222] dark:bg-[#0D0D0D]">
