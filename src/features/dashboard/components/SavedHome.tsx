@@ -3,7 +3,7 @@ import CtaArrow from "@/components/CtaArrow";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Bell, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Package, Plus, Receipt, Scale, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
+import { Bell, Calendar, ChevronRight, ClipboardList, Lock, LogOut, Package, Plus, ReceiptText, Scale, ShoppingCart, Store, TrendingUp, User, Wallet, X } from "lucide-react";
 import { logoutAction } from "@/features/auth/actions";
 import { actionMessage, showPending } from "@/lib/action-message";
 import { MerchantGuide } from "@/features/dashboard/components/MerchantWelcome";
@@ -40,8 +40,8 @@ type Snapshot = {
 const KEY = "brinset-home";
 
 // Upgrade 1 — Uniform soft lavender-gray (#F4F4F9) background with crisp #635BFF icons on all 6 KPI cards
-function getTone(label: string): { wrap: string; icon: string; Icon: typeof Receipt } {
-  if (label.startsWith("Expenses")) return { wrap: "bg-[#F4F4F9]", icon: "text-amber-600", Icon: Receipt };
+function getTone(label: string): { wrap: string; icon: string; Icon: typeof ReceiptText } {
+  if (label.startsWith("Expenses")) return { wrap: "bg-[#F4F4F9]", icon: "text-amber-600", Icon: ReceiptText };
   if (label.startsWith("Net profit")) return { wrap: "bg-[#F4F4F9]", icon: "text-emerald-600", Icon: TrendingUp };
   if (label.startsWith("Low stock")) return { wrap: "bg-[#F4F4F9]", icon: "text-amber-600", Icon: Package };
   if (label.startsWith("Orders")) return { wrap: "bg-[#F4F4F9]", icon: "text-[#635BFF]", Icon: ClipboardList };

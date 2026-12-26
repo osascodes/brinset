@@ -4,24 +4,9 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, ChevronDown } from "lucide-react";
 import { analyticsRangeOptions, chartRangeLabel } from "@/features/analytics/range-label";
+import { formatMoneyShort } from "@/features/analytics/money-short";
 
 type ChartDay = { key: string; label: string; date: number; total: number };
-
-function formatMoneyShort(value: number) {
-  const amount = Math.abs(Number(value) || 0);
-  const sign = value < 0 ? "-" : "";
-  if (amount >= 1_000_000) {
-    const millions = amount / 1_000_000;
-    const text = millions >= 10 ? millions.toFixed(1) : millions.toFixed(2);
-    return `${sign}₦${text.replace(/\.0+$/, "").replace(/(\.\d)0$/, "$1")}m`;
-  }
-  if (amount >= 1000) {
-    const thousands = amount / 1000;
-    const text = thousands >= 100 ? String(Math.round(thousands)) : thousands.toFixed(1);
-    return `${sign}₦${text.replace(/\.0$/, "")}k`;
-  }
-  return `${sign}₦${Math.round(amount)}`;
-}
 
 function niceScale(max: number) {
   if (max <= 0) return { max: 1000, ticks: [1000, 500, 0] };

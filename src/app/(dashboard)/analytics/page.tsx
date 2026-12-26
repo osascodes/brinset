@@ -6,7 +6,7 @@ import { getAnalytics } from "@/features/analytics/queries";
 import SavedStats from "@/features/analytics/components/SavedStats";
 import SalesOverview from "@/features/analytics/components/SalesOverview";
 import ExpenseDonut from "@/features/analytics/components/ExpenseDonut";
-import { BarChart2, CalendarRange, Receipt, Scale, TrendingUp, Wallet } from "lucide-react";
+import { BarChart2, CalendarRange, ReceiptText, Scale, TrendingUp, Wallet } from "lucide-react";
 import { analyticsChartsGridClass, analyticsSummaryGridClass } from "@/features/analytics/summary-layout";
 import { chartRangeLabel } from "@/features/analytics/range-label";
 
@@ -92,7 +92,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       label: "Expenses this week",
       value: analytics.weekCosts,
       tone: "text-amber-600",
-      Icon: Receipt,
+      Icon: ReceiptText,
       pct: weekCostsPct,
       note: "",
       pctColor: (v: number) => (v <= 0 ? "text-emerald-600" : "text-rose-600"),

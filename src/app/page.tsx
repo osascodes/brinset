@@ -11,7 +11,7 @@ import {
   Package,
   Truck,
   BarChart3,
-  Receipt,
+  ReceiptText,
   Users,
   CreditCard,
   TrendingUp,
@@ -113,7 +113,7 @@ const tools = [
     iconBg: "#F5F3FF",
   },
   {
-    icon: Receipt,
+    icon: ReceiptText,
     title: "Receipts",
     desc: "Generate, store and share receipts with customers anytime, anywhere.",
     iconColor: "#14B8A6",
@@ -152,7 +152,7 @@ const hubNodes = [
   { label: "Order Tracking",     icon: Truck,      color: "#3B82F6", bg: "#EFF6FF" },
   { label: "Debt Ledger",        icon: BookOpen,   color: "#F59E0B", bg: "#FFFBEB" },
   { label: "Analytics", icon: BarChart3,  color: "#635BFF", bg: "#F0EFFF" },
-  { label: "Receipt", icon: Receipt,    color: "#14B8A6", bg: "#F0FDFB" },
+  { label: "Receipt", icon: ReceiptText,    color: "#14B8A6", bg: "#F0FDFB" },
   { label: "Profit Tracking",    icon: TrendingUp, color: "#635BFF", bg: "#F0EFFF" },
 ];
 

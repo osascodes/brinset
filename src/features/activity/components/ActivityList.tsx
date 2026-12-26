@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Box, HandCoins, Receipt, ShoppingBag, ShoppingCart, UserPlus, Users, Wallet, XCircle } from "lucide-react";
+import { Box, HandCoins, ReceiptText, ShoppingBag, ShoppingCart, UserPlus, Users, Wallet, XCircle } from "lucide-react";
 import type { ActivityItem, ActivityType } from "@/features/activity/queries";
 import { formatLagosTime, lagosDateKey } from "@/lib/dates";
 
@@ -9,7 +9,7 @@ function iconFor(type: ActivityType) {
   if (type === "void") return { Icon: XCircle, wrap: "bg-rose-500/15 text-rose-500" };
   if (type === "payment") return { Icon: Wallet, wrap: "bg-[#635BFF]/15 text-[#635BFF]" };
   if (type === "debt") return { Icon: HandCoins, wrap: "bg-amber-500/15 text-amber-500" };
-  if (type === "expense") return { Icon: Receipt, wrap: "bg-rose-500/15 text-rose-500" };
+  if (type === "expense") return { Icon: ReceiptText, wrap: "bg-rose-500/15 text-rose-500" };
   if (type === "product") return { Icon: Box, wrap: "bg-emerald-500/15 text-emerald-500" };
   if (type === "order") return { Icon: ShoppingBag, wrap: "bg-[#635BFF]/15 text-[#635BFF]" };
   if (type === "customer") return { Icon: UserPlus, wrap: "bg-sky-500/15 text-sky-500" };

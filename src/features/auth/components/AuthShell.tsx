@@ -1,7 +1,7 @@
-import { Receipt, Scale, ShoppingCart, WifiOff } from "lucide-react";
+import { ReceiptText, Scale, ShoppingCart, WifiOff } from "lucide-react";
 
 const highlights = [
-  { icon: Receipt, title: "WhatsApp Receipts", text: "Send professional receipts to customers through WhatsApp." },
+  { icon: ReceiptText, title: "WhatsApp Receipts", text: "Send professional receipts to customers through WhatsApp." },
   { icon: Scale, title: "Debt Ledger", text: "Keep track of customer debts and outstanding balances." },
   { icon: ShoppingCart, title: "Smart Inventory", text: "Monitor products and stock levels." },
   { icon: WifiOff, title: "Offline-ready POS", text: "Record sales and stock changes on your phone when the network drops." },
