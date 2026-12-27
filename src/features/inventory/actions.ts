@@ -4,6 +4,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { getCurrentBusiness } from "@/features/business/queries";
 import { refuseInactiveAccess } from "@/features/staff/access";
 import { productSchema } from "./schema";
+import { productPhotoMessage, productWriteMessage } from "./write";
 import { revalidatePath } from "next/cache";
 
 type ProductResult = { ok: true } | { ok: false; message: string };
@@ -25,6 +26,14 @@ async function uploadProductImage(supabase: Awaited<ReturnType<typeof createServ
 }
 
 export async function createProductAction(formData: FormData): Promise<ProductResult> {
+  try {
+    return await createProduct(formData);
+  } catch (error) {
+    return fail(productWriteMessage(error, "Could not add the product."));
+  }
+}
+
+async function createProduct(formData: FormData): Promise<ProductResult> {
   const parsed = productSchema.safeParse({
     name: formData.get("name"),
     price: formData.get("price"),
@@ -48,11 +57,16 @@ export async function createProductAction(formData: FormData): Promise<ProductRe
   const file = formData.get("image");
   let imageUrl: string | null = null;
   if (file instanceof File && file.size > 0) {
+    const photoError = productPhotoMessage(file.size);
+    if (photoError) return fail(photoError);
     const uploaded = await uploadProductImage(supabase, business.id, file);
     if ("error" in uploaded) return fail(uploaded.error || "Could not upload the photo.");
     imageUrl = uploaded.url;
   }
 
+  // Do not chain .select(). PostgREST would send RETURNING *, and that fails
+  // with "permission denied for table products" after cost_price was removed
+  // from the authenticated SELECT grant. The default insert uses RETURNING 1.
   const { error } = await supabase.from("products").insert({
     business_id: business.id,
     name: parsed.data.name,
@@ -64,7 +78,7 @@ export async function createProductAction(formData: FormData): Promise<ProductRe
     image_url: imageUrl,
   });
 
-  if (error) return fail(error.message || "Could not add the product.");
+  if (error) return fail(productWriteMessage(error, "Could not add the product."));
 
   revalidatePath("/inventory");
   revalidatePath("/dashboard");
@@ -104,6 +118,8 @@ export async function updateProductAction(formData: FormData): Promise<ProductRe
   };
 
   if (file instanceof File && file.size > 0) {
+    const photoError = productPhotoMessage(file.size);
+    if (photoError) return fail(photoError);
     const uploaded = await uploadProductImage(supabase, business.id, file);
     if ("error" in uploaded) return fail(uploaded.error || "Could not upload the photo.");
     updates.image_url = uploaded.url;
