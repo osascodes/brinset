@@ -1,4 +1,4 @@
-import { planAmountKobo, type PaidPlan } from "@/features/billing/policy";
+import { classifyPaystackResponse, planAmountKobo, type PaidPlan } from "@/features/billing/policy";
 
 export type PaystackAuthorization = {
   authorizationCode: string;
@@ -19,6 +19,7 @@ export type VerifiedCharge = {
   amount: number;
   currency: string;
   reference: string;
+  transactionId: string | null;
   paidAt: string | null;
   gatewayResponse: string;
   businessId: string | null;
@@ -34,6 +35,13 @@ type PaystackBody = {
   status?: boolean;
   message?: string;
   data?: Record<string, unknown>;
+};
+
+type PaystackCall = {
+  ok: boolean;
+  body: PaystackBody | null;
+  uncertain: boolean;
+  notFound: boolean;
 };
 
 function text(value: unknown) {
@@ -79,6 +87,7 @@ export function readCharge(body: PaystackBody | null, fallbackEmail: string | nu
     amount: Number(data.amount || 0),
     currency: text(data.currency) || "",
     reference,
+    transactionId: data.id === undefined || data.id === null ? null : String(data.id),
     paidAt: text(data.paid_at) || text(data.paidAt),
     gatewayResponse: text(data.gateway_response) || text(body?.message) || "",
     businessId: text(metadata.business_id),
@@ -91,17 +100,31 @@ export function readCharge(body: PaystackBody | null, fallbackEmail: string | nu
   };
 }
 
-async function paystack(secret: string, path: string, init?: RequestInit) {
-  const response = await fetch(`https://api.paystack.co${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${secret}`,
-      "Content-Type": "application/json",
-      ...(init?.headers || {}),
-    },
-  });
+async function paystack(secret: string, path: string, init?: RequestInit): Promise<PaystackCall> {
+  let response: Response;
+  try {
+    response = await fetch(`https://api.paystack.co${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        "Content-Type": "application/json",
+        ...(init?.headers || {}),
+      },
+    });
+  } catch {
+    return { ok: false, body: null, uncertain: true, notFound: false };
+  }
   const body = await response.json().catch(() => null) as PaystackBody | null;
-  return { ok: response.ok && body?.status !== false, body };
+  const message = body?.message || "";
+  const kind = classifyPaystackResponse({
+    threw: false,
+    httpStatus: response.status,
+    parsed: body !== null,
+    message,
+  });
+  if (kind === "uncertain") return { ok: false, body, uncertain: true, notFound: false };
+  if (kind === "not_found") return { ok: false, body, uncertain: false, notFound: true };
+  return { ok: response.ok && body?.status !== false, body, uncertain: false, notFound: false };
 }
 
 export async function initializeCheckout(input: {
@@ -143,10 +166,12 @@ export async function verifyTransaction(secret: string, reference: string, fallb
   const safe = encodeURIComponent(reference);
   const result = await paystack(secret, `/transaction/verify/${safe}`);
   const charge = readCharge(result.body, fallbackEmail);
+  if (result.uncertain) return { ok: false as const, uncertain: true, notFound: false, message: "Could not verify the payment.", charge: null };
+  if (result.notFound) return { ok: false as const, uncertain: false, notFound: true, message: result.body?.message || "Transaction reference not found.", charge: null };
   if (!result.ok || !charge) {
-    return { ok: false as const, message: result.body?.message || "Could not verify the payment.", charge };
+    return { ok: false as const, uncertain: false, notFound: false, message: result.body?.message || "Could not verify the payment.", charge };
   }
-  return { ok: true as const, charge };
+  return { ok: true as const, uncertain: false, notFound: false, charge };
 }
 
 export async function chargeAuthorization(input: {
@@ -160,7 +185,7 @@ export async function chargeAuthorization(input: {
   invoiceId: string;
   purpose: string;
 }) {
-  if (planAmountKobo(input.plan) === null) return { ok: false as const, message: "Pick a plan.", charge: null, paused: false };
+  if (planAmountKobo(input.plan) === null) return { ok: false as const, message: "Pick a plan.", charge: null, paused: false, uncertain: false };
   const result = await paystack(input.secret, "/transaction/charge_authorization", {
     method: "POST",
     body: JSON.stringify({
@@ -178,11 +203,24 @@ export async function chargeAuthorization(input: {
     }),
   });
   const charge = readCharge(result.body, input.email);
+  if (result.uncertain) {
+    return { ok: false as const, message: "The payment result is not confirmed yet.", charge, paused: false, uncertain: true };
+  }
   if (charge?.paused) {
-    return { ok: false as const, message: "The bank needs the customer to confirm this payment.", charge, paused: true };
+    return { ok: false as const, message: "The bank needs the customer to confirm this payment.", charge, paused: true, uncertain: false };
   }
   if (!result.ok || !charge) {
-    return { ok: false as const, message: result.body?.message || charge?.gatewayResponse || "The charge failed.", charge, paused: false };
+    return { ok: false as const, message: result.body?.message || charge?.gatewayResponse || "The charge failed.", charge, paused: false, uncertain: false };
   }
-  return { ok: true as const, charge, paused: false };
+  return { ok: true as const, charge, paused: false, uncertain: false };
+}
+
+export async function refundCharge(secret: string, reference: string) {
+  const result = await paystack(secret, "/refund", {
+    method: "POST",
+    body: JSON.stringify({ transaction: reference }),
+  });
+  if (result.uncertain) return { ok: false as const, uncertain: true, message: "The refund result is not confirmed yet." };
+  if (!result.ok) return { ok: false as const, uncertain: false, message: result.body?.message || "Paystack did not refund the payment." };
+  return { ok: true as const, uncertain: false, message: "Refund requested." };
 }

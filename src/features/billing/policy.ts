@@ -25,6 +25,7 @@ export type BillingSnapshot = {
   recoveryDeadlineAt: string | null;
   hasReusablePaymentMethod: boolean;
   anchorDay: number | null;
+  legacyPaidVerified: boolean;
 };
 
 export type AccessDecision = {
@@ -162,7 +163,13 @@ export function assessSubscription(snapshot: BillingSnapshot, nowIso: string): A
   const pendingPlan = isPaidPlan(snapshot.pendingPlan) ? snapshot.pendingPlan : null;
   const cancelled = Boolean(snapshot.cancelAt) || snapshot.status === "cancelled";
   const inPaidPeriod = Boolean(paidPlan && periodEnd !== null && periodEnd > now);
-  const legacyPaid = Boolean(paidPlan && periodEnd === null && snapshot.status !== "suspended" && snapshot.status !== "trial_expired");
+  const legacyPaid = Boolean(
+    snapshot.legacyPaidVerified
+    && paidPlan
+    && periodEnd === null
+    && snapshot.status !== "suspended"
+    && snapshot.status !== "trial_expired",
+  );
   const shared = {
     pendingPlan,
     hasReusablePaymentMethod: snapshot.hasReusablePaymentMethod,
@@ -419,8 +426,110 @@ export function webhookEventKey(event: string, data: { id?: number | string | nu
   return `${event}:${data.id ?? ""}:${data.reference ?? ""}`;
 }
 
+export function blockedBillingDecision(): AccessDecision {
+  return {
+    status: "suspended",
+    featurePlan: null,
+    restricted: true,
+    canUseShop: false,
+    billingOnly: true,
+    daysLeft: 0,
+    tone: "blocked",
+    label: "Billing unavailable",
+    reason: "Billing status could not be confirmed. Paid actions are paused until it can be read. Nothing was deleted.",
+    pendingPlan: null,
+    hasReusablePaymentMethod: false,
+    needsPaymentMethod: true,
+    preserveData: true,
+  };
+}
+
+export type ChargeTransport = "none" | "uncertain" | "definitive" | "verified_success" | "verified_failed" | "verified_pending" | "not_found";
+
+export function nextChargeStep(input: { openAttempt: boolean; transport: ChargeTransport }) {
+  if (input.openAttempt && (input.transport === "none" || input.transport === "uncertain" || input.transport === "verified_pending")) {
+    return "verify_same_reference" as const;
+  }
+  if (input.transport === "uncertain" || input.transport === "verified_pending") return "hold" as const;
+  if (input.transport === "not_found" || input.transport === "verified_failed" || input.transport === "definitive") return "record_failure" as const;
+  if (input.transport === "verified_success") return "grant" as const;
+  if (input.openAttempt) return "verify_same_reference" as const;
+  return "charge_new_reference" as const;
+}
+
+export function reconcileCheckoutPayment(input: {
+  purpose: string;
+  superseded: boolean;
+  activePeriodEnd: string | null;
+  nowIso: string;
+  newerSubscriptionPaid: boolean;
+  newerCardCheckPaid: boolean;
+}) {
+  if (!input.superseded) return "normal" as const;
+  if (input.purpose === "update_method") return input.newerCardCheckPaid ? "refund" as const : "grant" as const;
+  if (input.purpose === "renewal") return "refund" as const;
+  const active = Boolean(input.activePeriodEnd && new Date(input.activePeriodEnd).getTime() > new Date(input.nowIso).getTime());
+  if (active || input.newerSubscriptionPaid) return "refund" as const;
+  return "grant" as const;
+}
+
+export function mayApplyReference(input: { ownsInvoice: boolean; ownsAttempt: boolean }) {
+  return input.ownsInvoice || input.ownsAttempt;
+}
+
+export function configuredAppOrigin(value: string | null | undefined) {
+  const raw = (value || "").trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 export function renewalCycleKey(periodStartIso: string) {
   return `renewal:${periodStartIso}`;
+}
+
+export function classifyPaystackResponse(input: {
+  threw: boolean;
+  httpStatus: number | null;
+  parsed: boolean;
+  message: string;
+}) {
+  if (input.threw) return "uncertain" as const;
+  if (input.httpStatus === 404 || /transaction (reference )?not found|no such transaction/i.test(input.message)) {
+    return "not_found" as const;
+  }
+  if (!input.parsed || input.httpStatus === 408 || input.httpStatus === 429 || (input.httpStatus !== null && input.httpStatus >= 500)) {
+    return "uncertain" as const;
+  }
+  return "settled" as const;
+}
+
+export function terminalInvoiceStatus(status: string) {
+  return status === "paid" || status === "refunded";
+}
+
+export function periodUpdateAfterPayment(input: {
+  purpose: string;
+  invoicePlan: string;
+  pendingPlan: string | null;
+  cancelAt: string | null;
+  periodEnd: string;
+}) {
+  const keepCancel = input.purpose === "renewal" && Boolean(input.cancelAt);
+  const pending = isPaidPlan(input.pendingPlan) && input.pendingPlan !== input.invoicePlan ? input.pendingPlan : null;
+  return {
+    plan: input.invoicePlan,
+    pendingPlan: pending,
+    status: keepCancel ? "cancelled" as const : "active" as const,
+    nextChargeAt: keepCancel ? null : input.periodEnd,
+    cancelAt: keepCancel ? input.periodEnd : null,
+    clearCancellation: !keepCancel,
+  };
 }
 
 export function sameBusiness(left: string, right: string) {

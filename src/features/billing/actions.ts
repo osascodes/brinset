@@ -1,11 +1,10 @@
 "use server";
 
-import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getCurrentBusiness } from "@/features/business/queries";
 import { applyReference, cancelRenewal, resumeRenewal, retryOpenInvoice, setPendingPlan, startCheckout } from "@/features/billing/engine";
-import { assessSubscription, canManageBilling, isPaidPlan, planChangeIntent, type BillingSnapshot, type PaidPlan } from "@/features/billing/policy";
+import { assessSubscription, canManageBilling, configuredAppOrigin, isPaidPlan, mayApplyReference, planChangeIntent, type BillingSnapshot, type PaidPlan } from "@/features/billing/policy";
 import { readBillingSnapshot } from "@/features/billing/gate";
 
 type BillingFailure = { ok: false; message: string };
@@ -42,10 +41,8 @@ export async function startPlanPaymentAction(formData: FormData): Promise<{ ok: 
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user?.email) return fail("This account has no email.");
-
-  const headerList = await headers();
-  const origin = headerList.get("origin") || process.env.NEXT_PUBLIC_APP_URL;
-  if (!origin) return fail("Could not find the app URL.");
+  const origin = configuredAppOrigin(process.env.NEXT_PUBLIC_APP_URL);
+  if (!origin) return fail("The app URL is not configured.");
 
   const snapshot = await readBillingSnapshot(business.id);
   if (snapshot) {
@@ -75,9 +72,8 @@ export async function updatePaymentMethodAction(): Promise<{ ok: true; url: stri
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user?.email) return fail("This account has no email.");
-  const headerList = await headers();
-  const origin = headerList.get("origin") || process.env.NEXT_PUBLIC_APP_URL;
-  if (!origin) return fail("Could not find the app URL.");
+  const origin = configuredAppOrigin(process.env.NEXT_PUBLIC_APP_URL);
+  if (!origin) return fail("The app URL is not configured.");
   const snapshot = await readBillingSnapshot(business.id);
   const plan = isPaidPlan(snapshot?.pendingPlan) ? snapshot.pendingPlan : isPaidPlan(snapshot?.plan) ? snapshot.plan : isPaidPlan(business.plan) ? business.plan : "starter";
   const started = await startCheckout({
@@ -130,23 +126,22 @@ export async function resumeRenewalAction(): Promise<{ ok: true; message: string
   return { ok: true, message: result.message };
 }
 
-export async function confirmPlanPaymentAction(reference: string): Promise<{ ok: true; plan: string } | BillingFailure> {
+export async function confirmPlanPaymentAction(reference: string): Promise<{ ok: true; plan: string; purpose: string } | BillingFailure> {
   const business = await ownerShop();
   if (!business) return fail("Only the owner can confirm a plan.");
-  const result = await applyReference(reference);
-  if (!result.ok) return fail(result.message);
-
   const supabase = await createServerSupabase();
   const { data } = await supabase
     .from("billing_invoices")
-    .select("plan")
+    .select("plan, purpose")
     .eq("business_id", business.id)
     .eq("paystack_reference", reference)
     .maybeSingle();
-  if (!data?.plan) {
-    const attempt = await supabase.from("billing_attempts").select("invoice_id").eq("business_id", business.id).eq("reference", reference).maybeSingle();
-    if (!attempt.data) return fail("This payment is not for your shop.");
+  const attempt = data ? null : await supabase.from("billing_attempts").select("invoice_id").eq("business_id", business.id).eq("reference", reference).maybeSingle();
+  if (!mayApplyReference({ ownsInvoice: Boolean(data), ownsAttempt: Boolean(attempt?.data) })) {
+    return fail("This payment is not for your shop.");
   }
+  const result = await applyReference(reference);
+  if (!result.ok) return fail(result.message);
   refreshBilling();
-  return { ok: true, plan: data?.plan || result.plan || business.plan || "starter" };
+  return { ok: true, plan: data?.plan || result.plan || business.plan || "starter", purpose: data?.purpose || "subscribe" };
 }

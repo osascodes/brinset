@@ -1,6 +1,6 @@
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { sendBillingEmail } from "@/features/billing/email";
-import { chargeAuthorization, initializeCheckout, verifyTransaction, type VerifiedCharge } from "@/features/billing/paystack";
+import { chargeAuthorization, initializeCheckout, refundCharge, verifyTransaction, type VerifiedCharge } from "@/features/billing/paystack";
 import {
   CARD_CHECK_KOBO,
   addDaysIso,
@@ -8,16 +8,22 @@ import {
   cardExpiresSoon,
   claimDecision,
   classifyFailure,
+  configuredAppOrigin,
   failureSchedule,
   grantDecision,
   isPaidPlan,
   lagosDayOfMonth,
   nextBillingInstant,
+  nextChargeStep,
+  periodUpdateAfterPayment,
   planAmountKobo,
   planLabel,
+  reconcileCheckoutPayment,
   renewalCycleKey,
+  terminalInvoiceStatus,
   webhookEventKey,
   type BillingSnapshot,
+  type ChargeTransport,
   type FailureClass,
   type PaidPlan,
 } from "@/features/billing/policy";
@@ -46,6 +52,7 @@ type InvoiceRow = {
   failure_reason: string | null;
   failure_class: string | null;
   paid_at: string | null;
+  superseded_at: string | null;
 };
 
 type BusinessRow = {
@@ -65,9 +72,10 @@ type BusinessRow = {
   has_reusable_payment_method: boolean;
   billing_anchor_day: number | null;
   billing_email: string | null;
+  legacy_paid_verified?: boolean | null;
 };
 
-const businessColumns = "id, name, owner_id, plan, pending_plan, subscription_status, trial_ends_at, current_period_start, current_period_end, next_charge_at, cancel_at, cancelled_at, recovery_deadline_at, has_reusable_payment_method, billing_anchor_day, billing_email";
+const businessColumns = "id, name, owner_id, plan, pending_plan, subscription_status, trial_ends_at, current_period_start, current_period_end, next_charge_at, cancel_at, cancelled_at, recovery_deadline_at, has_reusable_payment_method, billing_anchor_day, billing_email, legacy_paid_verified";
 
 function adminOrNull() {
   return createAdminSupabase();
@@ -91,6 +99,7 @@ function snapshotOf(row: BusinessRow): BillingSnapshot {
     recoveryDeadlineAt: row.recovery_deadline_at,
     hasReusablePaymentMethod: row.has_reusable_payment_method,
     anchorDay: row.billing_anchor_day,
+    legacyPaidVerified: Boolean((row as BusinessRow & { legacy_paid_verified?: boolean }).legacy_paid_verified),
   };
 }
 
@@ -177,24 +186,36 @@ async function extendPaidPeriod(admin: Admin, business: BusinessRow, invoice: In
   const anchor = business.billing_anchor_day || lagosDayOfMonth(paidAt);
   const periodStart = invoice.period_start || paidAt;
   const periodEnd = invoice.period_end || nextBillingInstant(paidAt, anchor);
-  const { error } = await admin.from("businesses").update({
-    plan: invoice.plan,
-    pending_plan: null,
-    subscription_status: "active",
+  const patch = periodUpdateAfterPayment({
+    purpose: invoice.purpose,
+    invoicePlan: invoice.plan,
+    pendingPlan: business.pending_plan,
+    cancelAt: business.cancel_at,
+    periodEnd,
+  });
+  let update = admin.from("businesses").update({
+    plan: patch.plan,
+    pending_plan: patch.pendingPlan,
+    subscription_status: patch.status,
     current_period_start: periodStart,
     current_period_end: periodEnd,
-    next_charge_at: periodEnd,
-    cancel_at: null,
-    cancelled_at: null,
+    next_charge_at: patch.nextChargeAt,
+    cancel_at: patch.cancelAt,
+    cancelled_at: patch.clearCancellation ? null : (business.cancelled_at || paidAt),
     recovery_deadline_at: null,
     billing_anchor_day: anchor,
   }).eq("id", business.id);
-  if (error) return { ok: false as const, message: "Payment was received but the plan could not be updated." };
+  if (!business.current_period_end) {
+    update = update.is("current_period_end", null);
+  }
+  const { data, error } = await update.select("id").maybeSingle();
+  if (error) return { ok: false as const, conflict: false, message: "Payment was received but the plan could not be updated." };
+  if (!data) return { ok: false as const, conflict: true, message: "Another payment already extended this billing period." };
   await admin.from("billing_invoices").update({
     period_start: periodStart,
     period_end: periodEnd,
   }).eq("id", invoice.id);
-  return { ok: true as const, periodEnd };
+  return { ok: true as const, conflict: false, periodEnd };
 }
 
 async function markPaid(admin: Admin, invoice: InvoiceRow, charge: VerifiedCharge) {
@@ -275,6 +296,59 @@ async function recordFailure(admin: Admin, business: BusinessRow, invoice: Invoi
   return schedule;
 }
 
+async function repairMissingPeriod(admin: Admin, business: BusinessRow, invoice: InvoiceRow) {
+  if (business.current_period_end || invoice.purpose === "update_method") return;
+  const paidAt = invoice.paid_at || new Date().toISOString();
+  const anchor = business.billing_anchor_day || lagosDayOfMonth(paidAt);
+  const periodStart = invoice.period_start || paidAt;
+  const periodEnd = invoice.period_end || nextBillingInstant(paidAt, anchor);
+  await admin.from("businesses").update({
+    plan: invoice.plan,
+    current_period_start: periodStart,
+    current_period_end: periodEnd,
+    next_charge_at: business.cancel_at ? null : periodEnd,
+    billing_anchor_day: anchor,
+  }).eq("id", business.id).is("current_period_end", null);
+  await admin.from("billing_invoices").update({
+    period_start: periodStart,
+    period_end: periodEnd,
+  }).eq("id", invoice.id);
+}
+
+async function settleUnusablePayment(admin: Admin, secret: string, business: BusinessRow, invoice: InvoiceRow, reference: string, reason: string) {
+  const now = new Date().toISOString();
+  const refunded = await refundCharge(secret, reference);
+  const status = refunded.ok ? "refunded" : "needs_reconciliation";
+  await admin.from("billing_refunds").upsert({
+    reference,
+    invoice_id: invoice.id,
+    business_id: business.id,
+    amount_kobo: invoice.amount_kobo,
+    status,
+    reason,
+    updated_at: now,
+  }, { onConflict: "reference" });
+  await admin.from("billing_invoices").update({
+    status: refunded.ok ? "refunded" : "failed",
+    auto_retry: false,
+    lock_until: null,
+    failure_reason: refunded.ok ? reason : `${reason} ${refunded.message}`,
+    failure_class: "revoked",
+    paystack_reference: reference,
+    updated_at: now,
+  }).eq("id", invoice.id).neq("status", "refunded");
+  await notify(admin, {
+    business,
+    kind: refunded.ok ? "payment_refunded" : "payment_review",
+    dedupeKey: `refund:${invoice.id}:${reference}`,
+    title: refunded.ok ? "Payment refunded" : "Payment needs reconciliation",
+    body: refunded.ok
+      ? `${reason} Paystack was asked to refund it. Shop records were not changed.`
+      : `${reason} The refund could not be confirmed (${refunded.message}). The payment is recorded for reconciliation and access was not changed.`,
+  });
+  return refunded.ok;
+}
+
 export async function applyReference(reference: string): Promise<BillingResult> {
   const admin = adminOrNull();
   const secret = process.env.PAYSTACK_SECRET_KEY;
@@ -293,36 +367,29 @@ export async function applyReference(reference: string): Promise<BillingResult> 
   if (!invoice) return { ok: false, message: "This payment does not belong to a Brinset invoice." };
   const business = await loadBusiness(admin, invoice.business_id);
   if (!business) return { ok: false, message: "Shop not found.", retryable: true };
-  if (invoice.status === "paid") {
-    if (invoice.purpose !== "update_method") {
-      const needsExtend = business.plan !== invoice.plan || !business.current_period_end || (invoice.period_end !== null && business.current_period_end !== invoice.period_end);
-      if (needsExtend) {
-        const extended = await extendPaidPeriod(admin, business, invoice, {
-          status: "success",
-          amount: invoice.amount_kobo,
-          currency: "NGN",
-          reference,
-          paidAt: invoice.paid_at,
-          gatewayResponse: "",
-          businessId: business.id,
-          plan: invoice.plan,
-          purpose: invoice.purpose,
-          invoiceId: invoice.id,
-          authorization: null,
-          paused: false,
-          authorizationUrl: null,
-        });
-        if (!extended.ok) return { ok: false, message: extended.message, retryable: true };
-      }
-    }
-    return { ok: true, message: "Payment already confirmed.", plan: invoice.plan };
+  if (terminalInvoiceStatus(invoice.status)) {
+    if (invoice.status === "paid") await repairMissingPeriod(admin, business, invoice);
+    return { ok: true, message: invoice.status === "refunded" ? "Payment was refunded." : "Payment already confirmed.", plan: invoice.plan };
   }
 
   const verified = await verifyTransaction(secret, reference, business.billing_email);
-  if (!verified.ok) return { ok: false, message: verified.message || "Could not verify the payment.", retryable: true };
+  if (!verified.ok) {
+    const transport: ChargeTransport = verified.uncertain ? "uncertain" : verified.notFound ? "not_found" : "verified_pending";
+    const step = nextChargeStep({ openAttempt: attempt.data?.status === "started", transport });
+    if (step === "record_failure" && verified.notFound && attempt.data?.status === "started") {
+      await recordFailure(admin, business, invoice, {
+        reference,
+        message: "The charge was not created.",
+        failureClass: "recoverable",
+      });
+      return { ok: false, message: "The charge was not created." };
+    }
+    return { ok: false, message: verified.message || "Could not verify the payment.", retryable: true };
+  }
   const charge = verified.charge;
+  const superseded = invoice.status === "void" || Boolean(invoice.superseded_at);
   const decision = grantDecision(
-    { status: invoice.status, amountKobo: invoice.amount_kobo, plan: invoice.plan, businessId: invoice.business_id, purpose: invoice.purpose },
+    { status: invoice.status === "void" ? "open" : invoice.status, amountKobo: invoice.amount_kobo, plan: invoice.plan, businessId: invoice.business_id, purpose: invoice.purpose },
     {
       status: charge.status,
       amount: charge.amount,
@@ -335,19 +402,13 @@ export async function applyReference(reference: string): Promise<BillingResult> 
   );
 
   if (!decision.grant) {
-    if (charge.status === "pending" || charge.status === "abandoned" || charge.status === "ongoing" || charge.status === "processing" || charge.status === "queued") {
+    const transport: ChargeTransport = ["pending", "abandoned", "ongoing", "processing", "queued"].includes(charge.status) ? "verified_pending" : "verified_failed";
+    const step = nextChargeStep({ openAttempt: attempt.data?.status === "started", transport: charge.status === "success" ? "verified_success" : transport });
+    if (step === "hold" || step === "verify_same_reference") {
       return { ok: false, message: "Payment is still pending.", retryable: true };
     }
     if (charge.status === "success") {
-      await admin.from("billing_invoices").update({
-        status: "failed",
-        auto_retry: false,
-        lock_until: null,
-        failure_reason: decision.reason,
-        failure_class: "revoked",
-        updated_at: new Date().toISOString(),
-      }).eq("id", invoice.id).neq("status", "paid");
-      await notify(admin, { business, kind: "payment_review", dedupeKey: `review:${invoice.id}`, title: "Payment needs review", body: `${decision.reason} Access was not changed.` });
+      await settleUnusablePayment(admin, secret, business, invoice, reference, decision.reason);
       return { ok: false, message: decision.reason };
     }
     const failureClass = charge.paused ? "authentication" : classifyFailure(charge.gatewayResponse || "Payment failed");
@@ -364,6 +425,23 @@ export async function applyReference(reference: string): Promise<BillingResult> 
     return { ok: false, message: publicFailure(charge.gatewayResponse || "Payment failed.") };
   }
 
+  if (superseded) {
+    const newerSubscription = await admin.from("billing_invoices").select("id").eq("business_id", business.id).eq("status", "paid").in("purpose", ["subscribe", "renewal"]).neq("id", invoice.id).limit(1);
+    const newerCard = await admin.from("billing_invoices").select("id").eq("business_id", business.id).eq("status", "paid").eq("purpose", "update_method").neq("id", invoice.id).limit(1);
+    const action = reconcileCheckoutPayment({
+      purpose: invoice.purpose,
+      superseded: true,
+      activePeriodEnd: business.current_period_end,
+      nowIso: new Date().toISOString(),
+      newerSubscriptionPaid: Boolean(newerSubscription.data?.length),
+      newerCardCheckPaid: Boolean(newerCard.data?.length),
+    });
+    if (action === "refund") {
+      await settleUnusablePayment(admin, secret, business, invoice, reference, "A newer checkout or an active billing period already covers this shop.");
+      return { ok: false, message: "This checkout was replaced. The payment was sent for a refund." };
+    }
+  }
+
   const paid = await markPaid(admin, invoice, charge);
   if (paid.retryable) return { ok: false, message: "Could not record the payment.", retryable: true };
   if (decision.saveAuthorization) await saveAuthorization(admin, business.id, charge);
@@ -371,6 +449,10 @@ export async function applyReference(reference: string): Promise<BillingResult> 
 
   if (decision.extendPeriod) {
     const extended = await extendPaidPeriod(admin, business, invoice, charge);
+    if (!extended.ok && extended.conflict) {
+      await settleUnusablePayment(admin, secret, business, invoice, reference, "Another payment already started this billing period.");
+      return { ok: false, message: "A subscription is already active. This extra payment was sent for a refund." };
+    }
     if (!extended.ok) return { ok: false, message: extended.message, retryable: true };
     await notify(admin, {
       business,
@@ -429,11 +511,21 @@ export async function startCheckout(input: { businessId: string; email: string; 
   }
   const amount = input.purpose === "update_method" ? CARD_CHECK_KOBO : planAmountKobo(input.plan);
   if (!amount) return { ok: false, message: "Pick a plan." };
+  const origin = configuredAppOrigin(process.env.NEXT_PUBLIC_APP_URL);
+  if (!origin) return { ok: false, message: "The app URL is not configured." };
 
   await admin.from("billing_invoices").update({ status: "void", updated_at: now })
     .eq("business_id", business.id)
     .in("purpose", ["subscribe", "update_method"])
-    .in("status", ["open", "failed"]);
+    .in("status", ["open", "failed"])
+    .is("paystack_reference", null);
+
+  await admin.from("billing_invoices").update({ superseded_at: now, updated_at: now })
+    .eq("business_id", business.id)
+    .in("purpose", ["subscribe", "update_method"])
+    .in("status", ["open", "failed", "processing"])
+    .not("paystack_reference", "is", null)
+    .is("superseded_at", null);
 
   const cycleKey = `checkout:${crypto.randomUUID()}`;
   const { data: created, error } = await admin.from("billing_invoices").insert({
@@ -453,7 +545,7 @@ export async function startCheckout(input: { businessId: string; email: string; 
     secret,
     email: input.email,
     amountKobo: amount,
-    callbackUrl: `${input.origin}/billing/callback`,
+    callbackUrl: `${origin}/billing/callback`,
     plan: input.purpose === "update_method" ? null : input.plan,
     businessId: business.id,
     invoiceId: invoice.id,
@@ -601,7 +693,10 @@ export async function chargeInvoice(invoiceId: string, manual: boolean): Promise
     status: "started",
   });
   if (attemptError) {
-    await admin.from("billing_invoices").update({ status: "failed", lock_until: null, updated_at: new Date().toISOString() }).eq("id", invoice.id).eq("status", "processing");
+    if (attemptError.code === "23505") {
+      const existing = await admin.from("billing_attempts").select("reference, status").eq("invoice_id", invoice.id).eq("attempt_number", attemptNumber).maybeSingle();
+      if (existing.data?.status === "started" && existing.data.reference) return applyReference(existing.data.reference as string);
+    }
     return { ok: false, message: "Could not start the charge.", retryable: true };
   }
 
@@ -616,13 +711,26 @@ export async function chargeInvoice(invoiceId: string, manual: boolean): Promise
     invoiceId: invoice.id,
     purpose: invoice.purpose,
   });
-  if (!charged.ok && !charged.charge) {
+  const transport: ChargeTransport = charged.uncertain ? "uncertain" : (!charged.ok && !charged.charge ? "definitive" : "none");
+  const step = nextChargeStep({ openAttempt: false, transport });
+  if (step === "hold") {
+    await admin.from("billing_invoices").update({
+      status: "processing",
+      lock_until: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+      paystack_reference: reference,
+      failure_reason: "Payment result is not confirmed yet.",
+      updated_at: new Date().toISOString(),
+    }).eq("id", invoice.id).neq("status", "paid");
+    return { ok: false, message: "The bank has not confirmed this charge yet. It will be checked before any new charge.", retryable: true };
+  }
+  if (step === "record_failure") {
+    const failureMessage = charged.ok ? "The charge failed." : charged.message;
     await recordFailure(admin, business, { ...invoice, status: "processing" }, {
       reference,
-      message: charged.message,
-      failureClass: classifyFailure(charged.message),
+      message: failureMessage,
+      failureClass: classifyFailure(failureMessage),
     });
-    return { ok: false, message: publicFailure(charged.message) };
+    return { ok: false, message: publicFailure(failureMessage) };
   }
   return applyReference(reference);
 }
@@ -656,9 +764,26 @@ export async function runBillingCycle(now = new Date()) {
     failed += 1;
   }
 
-  const due = await admin.from("businesses").select("id").lte("next_charge_at", nowIso).is("cancel_at", null).in("subscription_status", ["active", "past_due"]).in("plan", ["starter", "pro"]).limit(25);
-  for (const row of due.data || []) {
-    const business = await loadBusiness(admin, row.id as string);
+  const dueIds: string[] = [];
+  let afterCharge: string | null = null;
+  let afterId: string | null = null;
+  for (let page = 0; page < 20 && dueIds.length < 500; page += 1) {
+    const due = await admin.rpc("list_due_billing_businesses", {
+      p_now: nowIso,
+      p_limit: 100,
+      p_after: afterCharge,
+      p_after_id: afterId,
+    });
+    const rows = (due.data || []) as { id: string; next_charge_at: string }[];
+    if (due.error || rows.length === 0) break;
+    for (const row of rows) dueIds.push(row.id);
+    const last = rows[rows.length - 1];
+    afterCharge = last.next_charge_at;
+    afterId = last.id;
+    if (rows.length < 100) break;
+  }
+  for (const id of dueIds) {
+    const business = await loadBusiness(admin, id);
     if (!business || business.cancel_at) {
       skipped += 1;
       continue;
@@ -670,15 +795,32 @@ export async function runBillingCycle(now = new Date()) {
     }
     const result = await chargeInvoice(invoice.id, false);
     if (result.ok) charged += 1;
-    else if (/already in progress|not due yet|already settled|cannot be charged automatically|No reusable card/i.test(result.message)) skipped += 1;
+    else if (/already in progress|not due yet|already settled|cannot be charged automatically|No reusable card|not confirmed yet/i.test(result.message)) skipped += 1;
     else failed += 1;
   }
 
-  const retries = await admin.from("billing_invoices").select("id").eq("purpose", "renewal").in("status", ["open", "failed"]).lte("next_retry_at", nowIso).limit(25);
-  for (const row of retries.data || []) {
-    const result = await chargeInvoice(row.id as string, false);
+  const retryIds: string[] = [];
+  let afterRetry: string | null = null;
+  let afterRetryId: string | null = null;
+  for (let page = 0; page < 20 && retryIds.length < 500; page += 1) {
+    const retries = await admin.rpc("list_retry_billing_invoices", {
+      p_now: nowIso,
+      p_limit: 100,
+      p_after: afterRetry,
+      p_after_id: afterRetryId,
+    });
+    const rows = (retries.data || []) as { id: string; sort_at: string }[];
+    if (retries.error || rows.length === 0) break;
+    for (const row of rows) retryIds.push(row.id);
+    const last = rows[rows.length - 1];
+    afterRetry = last.sort_at;
+    afterRetryId = last.id;
+    if (rows.length < 100) break;
+  }
+  for (const id of retryIds) {
+    const result = await chargeInvoice(id, false);
     if (result.ok) charged += 1;
-    else if (/already in progress|not due yet|already settled|cannot be charged automatically|No reusable card/i.test(result.message)) skipped += 1;
+    else if (/already in progress|not due yet|already settled|cannot be charged automatically|No reusable card|not confirmed yet/i.test(result.message)) skipped += 1;
     else failed += 1;
   }
 

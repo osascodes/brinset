@@ -13,14 +13,21 @@ import {
   cardExpiresSoon,
   claimDecision,
   classifyFailure,
+  configuredAppOrigin,
+  classifyPaystackResponse,
   failureSchedule,
   grantDecision,
   lagosDayOfMonth,
+  mayApplyReference,
   nextBillingInstant,
+  nextChargeStep,
   planAmountKobo,
   planChangeIntent,
+  periodUpdateAfterPayment,
+  reconcileCheckoutPayment,
   renewalCycleKey,
   sameBusiness,
+  terminalInvoiceStatus,
   trialEndFrom,
   webhookEventKey,
   type BillingSnapshot,
@@ -44,6 +51,7 @@ function snap(overrides: Partial<BillingSnapshot> = {}): BillingSnapshot {
     recoveryDeadlineAt: null,
     hasReusablePaymentMethod: false,
     anchorDay: null,
+    legacyPaidVerified: false,
     ...overrides,
   };
 }
@@ -101,11 +109,16 @@ test("paid access follows the period, and a legacy paid shop is not charged or s
   assert.equal(allowsFeature(current, "staff"), false);
   assert.equal(allowsFeature(current, "shop"), true);
 
-  const legacy = assessSubscription(snap({ plan: "pro", status: "active", trialEndsAt: null }), NOW);
+  const legacy = assessSubscription(snap({ plan: "pro", status: "active", trialEndsAt: null, legacyPaidVerified: true }), NOW);
   assert.equal(legacy.status, "active");
   assert.equal(legacy.featurePlan, "pro");
   assert.equal(legacy.needsPaymentMethod, true);
   assert.match(legacy.reason, /will not charge/i);
+
+  const unpaidLabel = assessSubscription(snap({ plan: "pro", status: "active", trialEndsAt: "2026-06-01T12:00:00.000Z", legacyPaidVerified: false }), NOW);
+  assert.equal(unpaidLabel.status, "trial_expired");
+  assert.equal(unpaidLabel.canUseShop, false);
+  assert.equal(unpaidLabel.restricted, true);
 });
 
 test("a failed renewal stays usable during recovery and suspends after the deadline", () => {
@@ -284,6 +297,79 @@ test("only the owner manages billing, and staff cannot use Pro features on Start
   assert.equal(allowsFeature(starter, "branding"), false);
   assert.equal(allowsFeature(starter, "receipt_share"), false);
   assert.equal(allowsFeature(starter, "shop"), true);
+});
+
+test("an uncertain charge keeps its reference and a superseded payment is not silently kept", () => {
+  assert.equal(nextChargeStep({ openAttempt: true, transport: "none" }), "verify_same_reference");
+  assert.equal(nextChargeStep({ openAttempt: false, transport: "uncertain" }), "hold");
+  assert.equal(nextChargeStep({ openAttempt: false, transport: "verified_pending" }), "hold");
+  assert.equal(nextChargeStep({ openAttempt: false, transport: "not_found" }), "record_failure");
+  assert.equal(nextChargeStep({ openAttempt: false, transport: "definitive" }), "record_failure");
+  assert.equal(nextChargeStep({ openAttempt: true, transport: "uncertain" }), "verify_same_reference");
+  assert.equal(nextChargeStep({ openAttempt: false, transport: "none" }), "charge_new_reference");
+
+  assert.equal(reconcileCheckoutPayment({
+    purpose: "subscribe",
+    superseded: true,
+    activePeriodEnd: null,
+    nowIso: NOW,
+    newerSubscriptionPaid: false,
+    newerCardCheckPaid: false,
+  }), "grant");
+  assert.equal(reconcileCheckoutPayment({
+    purpose: "subscribe",
+    superseded: true,
+    activePeriodEnd: "2026-07-01T12:00:00.000Z",
+    nowIso: NOW,
+    newerSubscriptionPaid: false,
+    newerCardCheckPaid: false,
+  }), "refund");
+  assert.equal(reconcileCheckoutPayment({
+    purpose: "update_method",
+    superseded: false,
+    activePeriodEnd: null,
+    nowIso: NOW,
+    newerSubscriptionPaid: false,
+    newerCardCheckPaid: false,
+  }), "normal");
+  assert.equal(mayApplyReference({ ownsInvoice: false, ownsAttempt: false }), false);
+  assert.equal(mayApplyReference({ ownsInvoice: false, ownsAttempt: true }), true);
+  assert.equal(configuredAppOrigin("https://brinset-platform.vercel.app/billing"), "https://brinset-platform.vercel.app");
+  assert.equal(configuredAppOrigin("javascript:alert(1)"), null);
+
+  assert.equal(classifyPaystackResponse({ threw: true, httpStatus: null, parsed: false, message: "" }), "uncertain");
+  assert.equal(classifyPaystackResponse({ threw: false, httpStatus: 504, parsed: false, message: "" }), "uncertain");
+  assert.equal(classifyPaystackResponse({ threw: false, httpStatus: 200, parsed: false, message: "" }), "uncertain");
+  assert.equal(classifyPaystackResponse({ threw: false, httpStatus: 404, parsed: true, message: "Transaction reference not found" }), "not_found");
+  assert.equal(classifyPaystackResponse({ threw: false, httpStatus: 400, parsed: true, message: "Insufficient funds" }), "settled");
+  assert.equal(terminalInvoiceStatus("paid"), true);
+  assert.equal(terminalInvoiceStatus("refunded"), true);
+  assert.equal(terminalInvoiceStatus("failed"), false);
+
+  const kept = periodUpdateAfterPayment({
+    purpose: "renewal",
+    invoicePlan: "starter",
+    pendingPlan: "pro",
+    cancelAt: "2026-07-01T12:00:00.000Z",
+    periodEnd: "2026-08-01T12:00:00.000Z",
+  });
+  assert.equal(kept.status, "cancelled");
+  assert.equal(kept.cancelAt, "2026-08-01T12:00:00.000Z");
+  assert.equal(kept.nextChargeAt, null);
+  assert.equal(kept.pendingPlan, "pro");
+  assert.equal(kept.clearCancellation, false);
+
+  const started = periodUpdateAfterPayment({
+    purpose: "subscribe",
+    invoicePlan: "pro",
+    pendingPlan: "starter",
+    cancelAt: "2026-07-01T12:00:00.000Z",
+    periodEnd: "2026-08-01T12:00:00.000Z",
+  });
+  assert.equal(started.status, "active");
+  assert.equal(started.cancelAt, null);
+  assert.equal(started.clearCancellation, true);
+  assert.equal(started.pendingPlan, "starter");
 });
 
 test("card expiry looks ahead 45 days and ignores a missing date", () => {
