@@ -43,6 +43,8 @@ export const config = {
     "/close/:path*",
     "/features",
     "/features/:path*",
+    "/billing",
+    "/billing/:path*",
     "/access/:path*",
     "/businesses",
     "/start",

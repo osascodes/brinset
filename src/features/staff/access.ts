@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getAuthState } from "@/lib/auth/utils";
 import { BUSINESS_COOKIE, parseBusinessId } from "@/features/business/selection";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { readAccessDecision } from "@/features/billing/gate";
 import {
   accessDestination,
   activeWorkspaces,
@@ -125,6 +126,14 @@ export async function canOperateBusiness(businessId: string) {
 export async function refuseInactiveAccess(businessId: string) {
   const allowed = await canOperateBusiness(businessId);
   if (!allowed) return "Your access to this business is not active";
+  const decision = await readAccessDecision(businessId);
+  if (!decision) return null;
+  if (!decision.canUseShop) return "This shop's paid features are paused. The owner can restore them from Billing. Nothing was deleted.";
+  const supabase = await createServerSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return "You must be signed in";
+  const { data: owned } = await supabase.from("businesses").select("id").eq("id", businessId).eq("owner_id", user.id).maybeSingle();
+  if (!owned && decision.featurePlan !== "pro") return "Staff access is part of the Pro plan. Ask the owner to upgrade. Shop records stay as they are.";
   return null;
 }
 

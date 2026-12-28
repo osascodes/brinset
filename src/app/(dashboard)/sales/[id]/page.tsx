@@ -6,6 +6,8 @@ import { getCurrentBusiness } from "@/features/business/queries";
 import PrintButton from "@/features/sales/components/PrintButton";
 import ShareReceiptButton from "@/features/sales/components/ShareReceiptButton";
 import { formatLagosDateTime } from "@/lib/dates";
+import { allowsFeature } from "@/features/billing/policy";
+import { readAccessDecision } from "@/features/billing/gate";
 
 export default async function ReceiptPage({
   params,
@@ -32,6 +34,8 @@ export default async function ReceiptPage({
   const customer = Array.isArray(sale.customers) ? sale.customers[0] : sale.customers;
   const customerName = customer?.name || "";
   const receiptNo = sale.id.slice(0, 8).toUpperCase();
+  const access = await readAccessDecision(business.id);
+  const canShareReceipt = !access || allowsFeature(access, "receipt_share");
   const message = [
     business.name,
     `Receipt ${receiptNo}`,
@@ -102,7 +106,7 @@ export default async function ReceiptPage({
           <p className="mt-8 text-center text-xs text-zinc-500">Thank you for shopping with us</p>
         </article>
         <PrintButton />
-        <ShareReceiptButton receiptNo={receiptNo} />
+        {canShareReceipt ? <ShareReceiptButton receiptNo={receiptNo} /> : <p className="mt-3 text-center text-sm text-zinc-500">WhatsApp receipt images are on the Pro plan.</p>}
       </div>
     </main>
   );

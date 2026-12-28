@@ -15,7 +15,7 @@ Implemented scope:
 - Staff invited by email code, with Active, Paused, and Revoked access.
 - Customer archive. An owner can hide a customer from new sales and debts without deleting the row or its sales, debts, or payments.
 - An owner can also be active staff at another shop and must choose a workspace when more than one is open.
-- Plans `trial`, `starter`, and `pro` are stored on the business. Paid changes go through Paystack when `PAYSTACK_SECRET_KEY` is set.
+- Plans `trial`, `starter`, and `pro` are stored on the business. The first 14 days are a free Pro trial with no card. After that, Starter is ₦5,000/month and Pro is ₦10,000/month. Paystack confirms the first card payment. Later months are charged by Brinset with the saved reusable authorisation, including a 7-day retry window. The migration is `048_subscription_billing.sql` and is not applied by the app.
 - A small offline cache can record sales, stock edits, expenses, and debt payments and sync them later.
 
 Not implemented in this repository:
@@ -36,7 +36,7 @@ From `package.json` and the app source. Do not add a dependency for something th
 | Forms | `react-hook-form`, `@hookform/resolvers`, Zod `4` |
 | Data | `@supabase/supabase-js` and `@supabase/ssr`. No Prisma, no Drizzle, no ORM. |
 | Email | Resend HTTP API in `src/features/staff/email.ts`, only when `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are set |
-| Payments | Paystack transaction initialize and verify in `src/features/billing/actions.ts` |
+| Payments | Paystack checkout, verification, reusable authorisations, and application-managed renewal in `src/features/billing`. The daily job is `GET /api/billing/renew`. |
 | Images | `html-to-image` for receipt or report images |
 | Lint | ESLint 9 with `eslint-config-next` (`eslint.config.mjs`) |
 | Font | Plus Jakarta Sans via `next/font` in `src/app/layout.tsx` |
@@ -59,6 +59,8 @@ Environment variables read by the app (no `.env.example` is committed):
 - `SUPABASE_SERVICE_ROLE_KEY` (server only, optional; admin client returns null if missing)
 - `RESEND_API_KEY`, `RESEND_FROM_EMAIL`
 - `PAYSTACK_SECRET_KEY`
+- `PAYSTACK_WEBHOOK_SECRET` (optional; only for the newer `Paystack-Signature` header)
+- `CRON_SECRET` or `BILLING_CRON_SECRET` (required for the renewal job)
 - `NEXT_PUBLIC_APP_URL` (password reset and Paystack callback fallback)
 
 Never commit secrets. Never send the service-role key to the browser. Never log it.
@@ -71,7 +73,7 @@ src/features/<domain>/    actions, queries, schemas, feature components
 src/components/           shared UI, nav, toast, offline shell
 src/lib/                  Supabase clients, auth helpers, dates, theme
 src/proxy.ts              session and access gate
-supabase/migrations/      numbered SQL, 001 through 047
+supabase/migrations/      numbered SQL, 001 through 048
 public/                   PWA manifest, service worker, logos
 ```
 
@@ -364,7 +366,7 @@ There is no Playwright suite in this repository. UI changes need a manual pass a
 - One membership’s pause or revoke must not update any other `business_id`.
 - Service-role code stays on the server. If the admin client is null, fail the operation. Do not fall back to a broader query.
 - Rate-limit public invite lookups the way `src/app/api/staff-preview/route.ts` and `guard_staff_preview` already do.
-- Paystack amounts in `billing/actions.ts` are kobo (`starter` 500000, `pro` 1000000), currency `NGN`. Verify the transaction server-side before changing `plan`.
+- Paystack amounts are kobo (`starter` 500000, `pro` 1000000, card check 10000), currency `NGN`. Verify the transaction server-side before changing `plan`. Do not trust the browser redirect. Webhooks must verify `x-paystack-signature` or `Paystack-Signature` against the raw body. Renewal charges use the stored reusable authorisation and the email Paystack confirmed. Ordinary clients cannot update billing columns or insert invoices. `048_subscription_billing.sql` is applied outside this repo.
 - Performance: list queries already use `limit` and business indexes. Do not load every sale of a shop into the browser. Filter voided rows in the query when the screen is a total.
 - Errors from Supabase should be turned into a short message. A missing RPC (`PGRST202`) on staff access is an unapplied migration, not a success.
 - When a function's argument list changes, the migration that replaces it should drop the old signature, or PostgREST can keep the previous overload. That does not make the rest of the file safe to rerun. Check every statement before rerunning any migration.

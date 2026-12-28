@@ -8,6 +8,7 @@ import SyncSales from "@/features/sales/components/SyncSales";
 import SyncCosts from "@/features/expenses/components/SyncCosts";
 import SyncPayments from "@/features/debts/components/SyncPayments";
 import SyncStock from "@/features/inventory/components/SyncStock";
+import BillingBanner from "@/features/billing/components/BillingBanner";
 
 export default async function DashboardLayout({
   children,
@@ -35,7 +36,10 @@ export default async function DashboardLayout({
       <SyncStock />
       <div className="md:flex">
         <AppNav role={business?.role === "owner" ? "owner" : "staff"} canSwitch={gate.canSwitch} />
-        <div className="min-w-0 flex-1 overflow-x-hidden pb-[calc(100px+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
+        <div className="min-w-0 flex-1 overflow-x-hidden pb-[calc(100px+env(safe-area-inset-bottom))] md:pb-0">
+          {business ? <BillingBanner businessId={business.id} role={business.role === "owner" ? "owner" : "staff"} /> : null}
+          {children}
+        </div>
       </div>
     </div>
   );

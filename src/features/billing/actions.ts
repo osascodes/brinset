@@ -1,10 +1,12 @@
 "use server";
 
 import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getCurrentBusiness } from "@/features/business/queries";
-
-const prices = { starter: 500000, pro: 1000000 };
+import { applyReference, cancelRenewal, resumeRenewal, retryOpenInvoice, setPendingPlan, startCheckout } from "@/features/billing/engine";
+import { assessSubscription, canManageBilling, isPaidPlan, planChangeIntent, type BillingSnapshot, type PaidPlan } from "@/features/billing/policy";
+import { readBillingSnapshot } from "@/features/billing/gate";
 
 type BillingFailure = { ok: false; message: string };
 
@@ -12,76 +14,139 @@ function fail(message: string): BillingFailure {
   return { ok: false, message };
 }
 
+function refreshBilling() {
+  revalidatePath("/billing");
+  revalidatePath("/settings");
+  revalidatePath("/dashboard");
+}
+
+async function ownerShop() {
+  const business = await getCurrentBusiness();
+  if (!business || !canManageBilling(business.role)) return null;
+  return business;
+}
+
+function phaseFor(snapshot: BillingSnapshot) {
+  const decision = assessSubscription(snapshot, new Date().toISOString());
+  if (decision.status === "past_due") return "recovering" as const;
+  if (decision.canUseShop && snapshot.periodEnd && (decision.status === "active" || decision.status === "cancelled")) return "in_period" as const;
+  return "needs_checkout" as const;
+}
+
 export async function startPlanPaymentAction(formData: FormData): Promise<{ ok: true; url: string } | BillingFailure> {
   const plan = String(formData.get("plan") || "");
-  if (plan !== "starter" && plan !== "pro") return fail("Pick a plan");
-
-  const secret = process.env.PAYSTACK_SECRET_KEY;
-  if (!secret) return fail("Paystack is not set up yet. Add PAYSTACK_SECRET_KEY.");
-
-  const business = await getCurrentBusiness();
-  if (!business || business.role !== "owner") return fail("Only the owner can change the plan");
+  if (!isPaidPlan(plan)) return fail("Pick a plan.");
+  const business = await ownerShop();
+  if (!business) return fail("Only the owner can change the plan.");
 
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user?.email) return fail("This account has no email");
+  if (!user?.email) return fail("This account has no email.");
 
   const headerList = await headers();
   const origin = headerList.get("origin") || process.env.NEXT_PUBLIC_APP_URL;
-  if (!origin) return fail("Could not find the app URL");
+  if (!origin) return fail("Could not find the app URL.");
 
-  const response = await fetch("https://api.paystack.co/transaction/initialize", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${secret}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      email: user.email,
-      amount: prices[plan],
-      currency: "NGN",
-      callback_url: `${origin}/billing/callback`,
-      metadata: { business_id: business.id, plan },
-    }),
-  });
-
-  const body = await response.json().catch(() => null);
-  if (!response.ok || !body?.data?.authorization_url) {
-    return fail(body?.message || "Could not start payment");
+  const snapshot = await readBillingSnapshot(business.id);
+  if (snapshot) {
+    const intent = planChangeIntent({
+      currentPlan: snapshot.plan,
+      pendingPlan: snapshot.pendingPlan,
+      requested: plan,
+      phase: phaseFor(snapshot),
+    });
+    if (intent.action !== "checkout") return fail("This plan changes on the next bill. It is not charged today.");
   }
 
-  return { ok: true, url: body.data.authorization_url as string };
+  const started = await startCheckout({
+    businessId: business.id,
+    email: user.email,
+    plan,
+    purpose: "subscribe",
+    origin,
+  });
+  if (!started.ok || !started.url) return fail(started.ok ? "Could not start payment." : started.message);
+  return { ok: true, url: started.url };
+}
+
+export async function updatePaymentMethodAction(): Promise<{ ok: true; url: string } | BillingFailure> {
+  const business = await ownerShop();
+  if (!business) return fail("Only the owner can update the card.");
+  const supabase = await createServerSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user?.email) return fail("This account has no email.");
+  const headerList = await headers();
+  const origin = headerList.get("origin") || process.env.NEXT_PUBLIC_APP_URL;
+  if (!origin) return fail("Could not find the app URL.");
+  const snapshot = await readBillingSnapshot(business.id);
+  const plan = isPaidPlan(snapshot?.pendingPlan) ? snapshot.pendingPlan : isPaidPlan(snapshot?.plan) ? snapshot.plan : isPaidPlan(business.plan) ? business.plan : "starter";
+  const started = await startCheckout({
+    businessId: business.id,
+    email: user.email,
+    plan,
+    purpose: "update_method",
+    origin,
+  });
+  if (!started.ok || !started.url) return fail(started.ok ? "Could not update the card." : started.message);
+  return { ok: true, url: started.url };
+}
+
+export async function schedulePlanAction(formData: FormData): Promise<{ ok: true; message: string } | BillingFailure> {
+  const raw = String(formData.get("plan") || "");
+  const plan = raw === "clear" ? null : raw;
+  if (plan !== null && !isPaidPlan(plan)) return fail("Pick a plan.");
+  const business = await ownerShop();
+  if (!business) return fail("Only the owner can change the plan.");
+  const result = await setPendingPlan(business.id, plan as PaidPlan | null);
+  if (!result.ok) return fail(result.message);
+  refreshBilling();
+  return { ok: true, message: result.message };
+}
+
+export async function retryRenewalAction(): Promise<{ ok: true; message: string } | BillingFailure> {
+  const business = await ownerShop();
+  if (!business) return fail("Only the owner can retry a payment.");
+  const result = await retryOpenInvoice(business.id);
+  if (!result.ok) return fail(result.message);
+  refreshBilling();
+  return { ok: true, message: result.message };
+}
+
+export async function cancelRenewalAction(): Promise<{ ok: true; message: string } | BillingFailure> {
+  const business = await ownerShop();
+  if (!business) return fail("Only the owner can cancel renewal.");
+  const result = await cancelRenewal(business.id);
+  if (!result.ok) return fail(result.message);
+  refreshBilling();
+  return { ok: true, message: result.message };
+}
+
+export async function resumeRenewalAction(): Promise<{ ok: true; message: string } | BillingFailure> {
+  const business = await ownerShop();
+  if (!business) return fail("Only the owner can resume renewal.");
+  const result = await resumeRenewal(business.id);
+  if (!result.ok) return fail(result.message);
+  refreshBilling();
+  return { ok: true, message: result.message };
 }
 
 export async function confirmPlanPaymentAction(reference: string): Promise<{ ok: true; plan: string } | BillingFailure> {
-  const secret = process.env.PAYSTACK_SECRET_KEY;
-  if (!secret) return fail("Paystack is not set up yet.");
-
-  const response = await fetch(`https://api.paystack.co/transaction/verify/${reference}`, {
-    headers: { Authorization: `Bearer ${secret}` },
-  });
-  const body = await response.json().catch(() => null);
-  if (!response.ok || body?.data?.status !== "success") {
-    return fail(body?.message || "Payment was not successful");
-  }
-
-  const plan = body.data.metadata?.plan;
-  const businessId = body.data.metadata?.business_id;
-  if ((plan !== "starter" && plan !== "pro") || !businessId) {
-    return fail("Payment is missing the plan");
-  }
-
-  const business = await getCurrentBusiness();
-  if (!business || business.id !== businessId || business.role !== "owner") {
-    return fail("This payment is not for your shop");
-  }
+  const business = await ownerShop();
+  if (!business) return fail("Only the owner can confirm a plan.");
+  const result = await applyReference(reference);
+  if (!result.ok) return fail(result.message);
 
   const supabase = await createServerSupabase();
-  const { error } = await supabase
-    .from("businesses")
-    .update({ plan, trial_ends_at: null })
-    .eq("id", business.id);
-  if (error) return fail(error.message || "Could not update the plan.");
-
-  return { ok: true, plan };
+  const { data } = await supabase
+    .from("billing_invoices")
+    .select("plan")
+    .eq("business_id", business.id)
+    .eq("paystack_reference", reference)
+    .maybeSingle();
+  if (!data?.plan) {
+    const attempt = await supabase.from("billing_attempts").select("invoice_id").eq("business_id", business.id).eq("reference", reference).maybeSingle();
+    if (!attempt.data) return fail("This payment is not for your shop.");
+  }
+  refreshBilling();
+  return { ok: true, plan: data?.plan || result.plan || business.plan || "starter" };
 }

@@ -6,6 +6,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { BUSINESS_COOKIE, businessCookieOptions, parseBusinessId } from "@/features/business/selection";
 import { getCurrentBusiness } from "@/features/business/queries";
+import { proFeatureBlock } from "@/features/billing/gate";
 import { readMyAccessFresh } from "@/features/staff/access";
 import { evaluateInviteAcceptance, inviteAcceptanceMessage } from "@/features/staff/invite";
 import { planStaffInvite, type StaffInviteRow } from "@/features/staff/invite-plan";
@@ -74,6 +75,8 @@ export async function createStaffAction(formData: FormData): Promise<StaffInvite
 
   const business = await getCurrentBusiness();
   if (!business || business.role !== "owner") return { ok: false, message: "Only the owner can add staff." };
+  const planBlocked = await proFeatureBlock(business.id, "staff");
+  if (planBlocked) return { ok: false, message: planBlocked };
 
   const supabase = await createServerSupabase();
   const email = parsed.data.email.trim().toLowerCase();
@@ -202,6 +205,8 @@ export async function changeStaffAccessAction(memberId: string, action: "pause" 
   const id = String(memberId || "");
   const business = await getCurrentBusiness();
   if (!business || business.role !== "owner" || !id) return { ok: false as const, message: "Only the owner can change staff access." };
+  const planBlocked = await proFeatureBlock(business.id, "staff");
+  if (planBlocked) return { ok: false as const, message: planBlocked };
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("set_staff_access", { p_member_id: id, p_action: action });

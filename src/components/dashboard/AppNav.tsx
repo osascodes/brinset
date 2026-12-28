@@ -9,6 +9,7 @@ import {
   Activity,
   BookOpen,
   CalendarDays,
+  CreditCard,
   BarChart3,
   Bell,
   Box,
@@ -40,6 +41,7 @@ const moreOwner = [
   { href: "/features", label: "Feature guide", icon: BookOpen },
   { href: "/close", label: "Close of day", icon: CalendarDays },
   { href: "/staff", label: "Staff", icon: Users },
+  { href: "/billing", label: "Billing", icon: CreditCard },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 

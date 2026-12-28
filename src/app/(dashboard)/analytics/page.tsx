@@ -1,8 +1,11 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import CtaArrow from "@/components/CtaArrow";
 import { getAuthState } from "@/lib/auth/utils";
 import { getCurrentBusiness } from "@/features/business/queries";
 import { getAnalytics } from "@/features/analytics/queries";
+import { allowsFeature } from "@/features/billing/policy";
+import { readAccessDecision } from "@/features/billing/gate";
 import SavedStats from "@/features/analytics/components/SavedStats";
 import SalesOverview from "@/features/analytics/components/SalesOverview";
 import ExpenseDonut from "@/features/analytics/components/ExpenseDonut";
@@ -39,6 +42,18 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     return <SavedStats offline />;
   }
   if (business.role !== "owner") redirect("/dashboard");
+  const access = await readAccessDecision(business.id);
+  if (access && !allowsFeature(access, "analytics")) {
+    return (
+      <main className="px-4 py-8 md:px-8">
+        <div className="mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white p-6">
+          <h1 className="text-2xl font-semibold text-zinc-950">Analytics is on Pro</h1>
+          <p className="mt-2 text-sm leading-6 text-zinc-600">{access.restricted ? access.reason : "Home still shows basic sales numbers. Full analytics is part of Pro."}</p>
+          <Link href="/billing" className="mt-5 inline-flex h-11 items-center rounded-lg bg-[#635BFF] px-4 text-sm font-semibold text-white">Review billing</Link>
+        </div>
+      </main>
+    );
+  }
 
   const params = await searchParams;
   const analytics = await getAnalytics(params.from, params.to, params.range);

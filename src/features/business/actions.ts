@@ -10,6 +10,8 @@ import { onboardingSchema } from "./schema";
 import { getCurrentBusiness } from "./queries";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { trialEndFrom } from "@/features/billing/policy";
+import { proFeatureBlock } from "@/features/billing/gate";
 
 type BusinessFailure = { ok: false; message: string };
 
@@ -70,7 +72,7 @@ export async function createBusinessAction(formData: FormData): Promise<Business
     redirect("/dashboard");
   }
 
-  const trialEnds = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+  const trialEnds = trialEndFrom(new Date());
   const { data: created, error } = await supabase.from("businesses").insert({
     owner_id: user.id,
     name: parsed.data.name,
@@ -109,6 +111,17 @@ export async function updateBusinessAction(formData: FormData): Promise<{ ok: tr
   const supabase = await createServerSupabase();
   const logo = formData.get("logo");
   const hero = formData.get("hero");
+  const brandingTouched = (logo instanceof File && logo.size > 0)
+    || (hero instanceof File && hero.size > 0)
+    || clean(formData.get("store_headline")) !== (business.store_headline || null)
+    || clean(formData.get("store_description")) !== (business.store_description || null)
+    || clean(formData.get("instagram")) !== (business.instagram || null)
+    || clean(formData.get("tiktok")) !== (business.tiktok || null)
+    || clean(formData.get("website")) !== (business.website || null);
+  if (brandingTouched) {
+    const blocked = await proFeatureBlock(business.id, "branding");
+    if (blocked) return fail(blocked);
+  }
   let logoUrl = business.logo_url || null;
   let heroUrl = business.hero_url || null;
 
@@ -152,17 +165,8 @@ export async function updateBusinessAction(formData: FormData): Promise<{ ok: tr
   return { ok: true, slug: data.slug };
 }
 
-export async function choosePlanAction(formData: FormData): Promise<{ ok: true } | BusinessFailure> {
-  const plan = String(formData.get("plan") || "");
-  if (plan !== "starter" && plan !== "pro") return fail("Pick a plan");
-  const business = await getCurrentBusiness();
-  if (!business || business.role !== "owner") return fail("Only the owner can change the plan");
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.from("businesses").update({ plan }).eq("id", business.id);
-  if (error) return fail(error.message || "Could not change the plan.");
-  revalidatePath("/settings");
-  revalidatePath("/pricing");
-  return { ok: true };
+export async function choosePlanAction(): Promise<BusinessFailure> {
+  return fail("Choose a plan from Billing. The plan changes only after Paystack confirms payment.");
 }
 
 export async function selectBusinessAction(formData: FormData): Promise<BusinessFailure> {

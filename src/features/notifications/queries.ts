@@ -104,9 +104,27 @@ export async function getNotifications() {
         href: "/inventory",
         at: "",
       })),
-  ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  ];
 
-  return items;
+  const notices = await supabase
+    .from("billing_notices")
+    .select("id, title, body, created_at")
+    .eq("business_id", business.id)
+    .order("created_at", { ascending: false })
+    .limit(8);
+  if (!notices.error) {
+    for (const notice of notices.data || []) {
+      items.push({
+        id: `billing-${notice.id}`,
+        title: notice.title,
+        detail: notice.body,
+        href: "/billing",
+        at: notice.created_at || "",
+      });
+    }
+  }
+
+  return items.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
 export async function getAlertCount() {

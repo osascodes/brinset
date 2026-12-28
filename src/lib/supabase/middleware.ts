@@ -20,6 +20,7 @@ const appPrefixes = [
   "/account",
   "/close",
   "/features",
+  "/billing",
   "/businesses",
 ];
 
@@ -91,7 +92,7 @@ export async function updateSession(request: NextRequest) {
     path.startsWith("/register") ||
     path.startsWith("/forgot-password") ||
     path.startsWith("/reset-password");
-  const isAppRoute = appPrefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+  const isAppRoute = appPrefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) && !path.startsWith("/billing/callback");
   const isAccessRoute = path.startsWith("/access");
 
   if (!user && (isAppRoute || isAccessRoute) && !(authFailed && hasSession)) {
