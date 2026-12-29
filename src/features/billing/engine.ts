@@ -20,6 +20,7 @@ import {
   planLabel,
   reconcileCheckoutPayment,
   renewalCycleKey,
+  subscriptionPeriodClaim,
   terminalInvoiceStatus,
   webhookEventKey,
   type BillingSnapshot,
@@ -77,7 +78,14 @@ type BusinessRow = {
 
 const businessColumns = "id, name, owner_id, plan, pending_plan, subscription_status, trial_ends_at, current_period_start, current_period_end, next_charge_at, cancel_at, cancelled_at, recovery_deadline_at, has_reusable_payment_method, billing_anchor_day, billing_email, legacy_paid_verified";
 
+let testAdmin: Admin | null = null;
+
+export function setBillingAdminForTests(admin: unknown) {
+  testAdmin = (admin as Admin | null) || null;
+}
+
 function adminOrNull() {
+  if (testAdmin) return testAdmin;
   return createAdminSupabase();
 }
 
@@ -193,6 +201,18 @@ async function extendPaidPeriod(admin: Admin, business: BusinessRow, invoice: In
     cancelAt: business.cancel_at,
     periodEnd,
   });
+  const claim = subscriptionPeriodClaim({
+    purpose: invoice.purpose,
+    observedPeriodEnd: business.current_period_end,
+    invoicePeriodStart: invoice.period_start,
+    nowIso: new Date().toISOString(),
+  });
+  if (claim === "refund") {
+    return { ok: false as const, conflict: true, message: "Another payment already extended this billing period." };
+  }
+  if (claim !== "claim") {
+    return { ok: true as const, conflict: false, periodEnd: business.current_period_end || periodEnd };
+  }
   let update = admin.from("businesses").update({
     plan: patch.plan,
     pending_plan: patch.pendingPlan,
@@ -205,9 +225,8 @@ async function extendPaidPeriod(admin: Admin, business: BusinessRow, invoice: In
     recovery_deadline_at: null,
     billing_anchor_day: anchor,
   }).eq("id", business.id);
-  if (!business.current_period_end) {
-    update = update.is("current_period_end", null);
-  }
+  if (business.current_period_end) update = update.eq("current_period_end", business.current_period_end);
+  else update = update.is("current_period_end", null);
   const { data, error } = await update.select("id").maybeSingle();
   if (error) return { ok: false as const, conflict: false, message: "Payment was received but the plan could not be updated." };
   if (!data) return { ok: false as const, conflict: true, message: "Another payment already extended this billing period." };
@@ -253,6 +272,32 @@ async function finishAttempt(admin: Admin, reference: string, status: "success" 
 
 async function recordFailure(admin: Admin, business: BusinessRow, invoice: InvoiceRow, input: { reference: string; message: string; failureClass: FailureClass; authorizationUrl?: string | null }) {
   const failedAt = new Date().toISOString();
+  if (business.cancel_at && invoice.purpose === "renewal") {
+    await finishAttempt(admin, input.reference, input.failureClass === "authentication" ? "paused" : "failed", input.message, input.failureClass, input.authorizationUrl || null);
+    await admin.from("billing_invoices").update({
+      status: "failed",
+      auto_retry: false,
+      next_retry_at: null,
+      lock_until: null,
+      failure_reason: publicFailure(input.message),
+      failure_class: input.failureClass,
+      paystack_reference: input.reference,
+      updated_at: failedAt,
+    }).eq("id", invoice.id).neq("status", "paid");
+    await notify(admin, {
+      business,
+      kind: "payment_failed",
+      dedupeKey: `failed:${invoice.id}:cancelled`,
+      title: "Renewal charge was not collected",
+      body: `${publicFailure(input.message)} The subscription stays cancelled, and Brinset will not start another charge.`,
+    });
+    return failureSchedule({
+      initialFailureAt: failedAt,
+      attemptCount: invoice.attempt_count,
+      failedAt,
+      failureClass: "revoked",
+    });
+  }
   const schedule = failureSchedule({
     initialFailureAt: invoice.initial_failure_at,
     attemptCount: invoice.attempt_count,
@@ -367,6 +412,9 @@ export async function applyReference(reference: string): Promise<BillingResult> 
   if (!invoice) return { ok: false, message: "This payment does not belong to a Brinset invoice." };
   const business = await loadBusiness(admin, invoice.business_id);
   if (!business) return { ok: false, message: "Shop not found.", retryable: true };
+  const existingRefund = await admin.from("billing_refunds").select("status").eq("reference", reference).maybeSingle();
+  if (existingRefund.data?.status === "refunded") return { ok: false, message: "Payment was refunded." };
+  if (existingRefund.data?.status === "needs_reconciliation") return { ok: false, message: "Payment is waiting for reconciliation." };
   if (terminalInvoiceStatus(invoice.status)) {
     if (invoice.status === "paid") await repairMissingPeriod(admin, business, invoice);
     return { ok: true, message: invoice.status === "refunded" ? "Payment was refunded." : "Payment already confirmed.", plan: invoice.plan };
@@ -623,8 +671,12 @@ export async function chargeInvoice(invoiceId: string, manual: boolean): Promise
   if (!loaded) return { ok: false, message: "Invoice not found." };
   const business = await loadBusiness(admin, loaded.business_id);
   if (!business) return { ok: false, message: "Shop not found." };
-  if (business.cancel_at && loaded.purpose === "renewal") return { ok: false, message: "Renewal is cancelled." };
   const invoice = await alignInvoicePlan(admin, business, loaded);
+  const openAttempt = await admin.from("billing_attempts").select("reference, status").eq("invoice_id", invoice.id).eq("status", "started").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const startedReference = typeof openAttempt.data?.reference === "string" ? openAttempt.data.reference : "";
+  if (startedReference) return applyReference(startedReference);
+  if (invoice.status === "processing" && invoice.paystack_reference) return applyReference(invoice.paystack_reference);
+  if (business.cancel_at && invoice.purpose === "renewal") return { ok: false, message: "Renewal is cancelled." };
   const now = new Date().toISOString();
   const decision = claimDecision({
     status: invoice.status,
@@ -669,11 +721,6 @@ export async function chargeInvoice(invoiceId: string, manual: boolean): Promise
       body: "Brinset could not renew this shop because no reusable card is saved. Nothing was charged. Update the payment method from Billing.",
     });
     return { ok: false, message: "No reusable card is saved." };
-  }
-
-  const openAttempt = await admin.from("billing_attempts").select("reference, status").eq("invoice_id", invoice.id).eq("status", "started").order("created_at", { ascending: false }).limit(1).maybeSingle();
-  if (openAttempt.data?.reference) {
-    return applyReference(openAttempt.data.reference as string);
   }
 
   const claimed = await admin.rpc("claim_billing_invoice", {

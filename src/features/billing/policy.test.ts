@@ -26,6 +26,7 @@ import {
   periodUpdateAfterPayment,
   reconcileCheckoutPayment,
   renewalCycleKey,
+  subscriptionPeriodClaim,
   sameBusiness,
   terminalInvoiceStatus,
   trialEndFrom,
@@ -323,6 +324,50 @@ test("an uncertain charge keeps its reference and a superseded payment is not si
     nowIso: NOW,
     newerSubscriptionPaid: false,
     newerCardCheckPaid: false,
+  }), "refund");
+  assert.equal(reconcileCheckoutPayment({
+    purpose: "subscribe",
+    superseded: true,
+    activePeriodEnd: "2026-06-01T12:00:00.000Z",
+    nowIso: NOW,
+    newerSubscriptionPaid: false,
+    newerCardCheckPaid: false,
+  }), "grant");
+  assert.equal(subscriptionPeriodClaim({
+    purpose: "subscribe",
+    observedPeriodEnd: "2026-06-01T12:00:00.000Z",
+    invoicePeriodStart: null,
+    nowIso: NOW,
+  }), "claim");
+  assert.equal(subscriptionPeriodClaim({
+    purpose: "subscribe",
+    observedPeriodEnd: "2026-07-01T12:00:00.000Z",
+    invoicePeriodStart: null,
+    nowIso: NOW,
+  }), "refund");
+  assert.equal(subscriptionPeriodClaim({
+    purpose: "renewal",
+    observedPeriodEnd: "2026-06-01T12:00:00.000Z",
+    invoicePeriodStart: "2026-06-01T12:00:00.000Z",
+    nowIso: NOW,
+  }), "claim");
+  assert.equal(subscriptionPeriodClaim({
+    purpose: "renewal",
+    observedPeriodEnd: "2026-06-01T12:00:00.000Z",
+    invoicePeriodStart: "2026-06-01T12:00:00+00:00",
+    nowIso: NOW,
+  }), "claim");
+  assert.equal(subscriptionPeriodClaim({
+    purpose: "renewal",
+    observedPeriodEnd: "2026-07-01T12:00:00.000Z",
+    invoicePeriodStart: "2026-06-01T12:00:00.000Z",
+    nowIso: NOW,
+  }), "refund");
+  assert.equal(subscriptionPeriodClaim({
+    purpose: "renewal",
+    observedPeriodEnd: "2026-07-01T12:00:00.000Z",
+    invoicePeriodStart: null,
+    nowIso: NOW,
   }), "refund");
   assert.equal(reconcileCheckoutPayment({
     purpose: "update_method",

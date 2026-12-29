@@ -1,7 +1,13 @@
--- Subscription billing. Additive and safe to apply once on a database that already
+-- Subscription billing. Additive. Apply once, before 049, on a database that already
 -- has businesses.plan and businesses.trial_ends_at. Do not run this from the app.
 -- Service role bypasses RLS. Ordinary clients cannot write invoices, authorisations,
 -- or billing columns on businesses.
+--
+-- This file is not safely rerunnable. Policies and claim_billing_invoice are
+-- replaced on every run. The starter/pro "active" backfill and
+-- guard_business_billing replacement are skipped once legacy_paid_verified
+-- exists, so a replay after 049 cannot mark unpaid shops active or restore the
+-- weaker guard. Do not replay this file to "fix" billing.
 
 alter table public.businesses add column if not exists plan text;
 alter table public.businesses add column if not exists trial_ends_at timestamptz;
@@ -26,13 +32,24 @@ update public.businesses
 set trial_ends_at = created_at + interval '14 days'
 where plan = 'trial' and trial_ends_at is null;
 
-update public.businesses
-set subscription_status = case
-  when plan in ('starter', 'pro') then 'active'
-  when trial_ends_at is not null and trial_ends_at > now() then 'trial_active'
-  else 'trial_expired'
+do $skip048status$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'businesses' and column_name = 'legacy_paid_verified'
+  ) then
+    raise notice '049 billing protections are present. Not marking starter/pro rows active.';
+  else
+    update public.businesses
+    set subscription_status = case
+      when plan in ('starter', 'pro') then 'active'
+      when trial_ends_at is not null and trial_ends_at > now() then 'trial_active'
+      else 'trial_expired'
+    end
+    where subscription_status is null;
+  end if;
 end
-where subscription_status is null;
+$skip048status$;
 
 update public.businesses
 set has_reusable_payment_method = false
@@ -265,84 +282,94 @@ create policy "owners read billing notices"
     where b.id = business_id and b.owner_id = auth.uid()
   ));
 
-create or replace function public.guard_business_billing()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_role text := coalesce(auth.role(), '');
-  v_email text;
+do $skip048guard$
 begin
-  if v_role = 'service_role' then
-    return new;
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'businesses' and column_name = 'legacy_paid_verified'
+  ) then
+    raise notice '049 billing protections are present. Not replacing guard_business_billing.';
+  else
+    execute $fn$
+      create or replace function public.guard_business_billing()
+      returns trigger
+      language plpgsql
+      security definer
+      set search_path = public
+      as $body$
+      declare
+        v_role text := coalesce(auth.role(), '');
+        v_email text;
+      begin
+        if v_role = 'service_role' then
+          return new;
+        end if;
+
+        if tg_op = 'INSERT' then
+          if new.plan is distinct from 'trial' then
+            raise exception 'A shop starts on the free trial.';
+          end if;
+          if new.trial_ends_at is null
+             or new.trial_ends_at < now() - interval '5 minutes'
+             or new.trial_ends_at > now() + interval '15 days' then
+            raise exception 'The free trial length is not valid.';
+          end if;
+          if new.subscription_status is not null and new.subscription_status is distinct from 'trial_active' then
+            raise exception 'A shop starts on the free trial.';
+          end if;
+          new.subscription_status := 'trial_active';
+          new.pending_plan := null;
+          new.current_period_start := null;
+          new.current_period_end := null;
+          new.next_charge_at := null;
+          new.cancel_at := null;
+          new.cancelled_at := null;
+          new.recovery_deadline_at := null;
+          new.billing_anchor_day := null;
+          new.billing_email := null;
+          new.paystack_customer_code := null;
+          new.has_reusable_payment_method := false;
+
+          select nullif(lower(btrim(email)), '') into v_email from auth.users where id = new.owner_id;
+          if new.owner_id is not null and exists (select 1 from public.trial_claims where owner_id = new.owner_id) then
+            raise exception 'This account has already used its free trial.';
+          end if;
+          if v_email is not null and exists (select 1 from public.trial_claims where lower(email) = v_email) then
+            raise exception 'This account has already used its free trial.';
+          end if;
+          insert into public.trial_claims (owner_id, email) values (new.owner_id, v_email);
+          return new;
+        end if;
+
+        if tg_op = 'UPDATE' then
+          if new.plan is distinct from old.plan
+             or new.trial_ends_at is distinct from old.trial_ends_at
+             or new.subscription_status is distinct from old.subscription_status
+             or new.pending_plan is distinct from old.pending_plan
+             or new.current_period_start is distinct from old.current_period_start
+             or new.current_period_end is distinct from old.current_period_end
+             or new.next_charge_at is distinct from old.next_charge_at
+             or new.cancel_at is distinct from old.cancel_at
+             or new.cancelled_at is distinct from old.cancelled_at
+             or new.recovery_deadline_at is distinct from old.recovery_deadline_at
+             or new.billing_anchor_day is distinct from old.billing_anchor_day
+             or new.billing_email is distinct from old.billing_email
+             or new.paystack_customer_code is distinct from old.paystack_customer_code
+             or new.has_reusable_payment_method is distinct from old.has_reusable_payment_method
+          then
+            raise exception 'Billing can only be changed by Brinset.';
+          end if;
+        end if;
+        return new;
+      end;
+      $body$;
+    $fn$;
+
+    execute 'drop trigger if exists businesses_guard_billing on public.businesses';
+    execute 'create trigger businesses_guard_billing before insert or update on public.businesses for each row execute function public.guard_business_billing()';
   end if;
-
-  if tg_op = 'INSERT' then
-    if new.plan is distinct from 'trial' then
-      raise exception 'A shop starts on the free trial.';
-    end if;
-    if new.trial_ends_at is null
-       or new.trial_ends_at < now() - interval '5 minutes'
-       or new.trial_ends_at > now() + interval '15 days' then
-      raise exception 'The free trial length is not valid.';
-    end if;
-    if new.subscription_status is not null and new.subscription_status is distinct from 'trial_active' then
-      raise exception 'A shop starts on the free trial.';
-    end if;
-    new.subscription_status := 'trial_active';
-    new.pending_plan := null;
-    new.current_period_start := null;
-    new.current_period_end := null;
-    new.next_charge_at := null;
-    new.cancel_at := null;
-    new.cancelled_at := null;
-    new.recovery_deadline_at := null;
-    new.billing_anchor_day := null;
-    new.billing_email := null;
-    new.paystack_customer_code := null;
-    new.has_reusable_payment_method := false;
-
-    select nullif(lower(btrim(email)), '') into v_email from auth.users where id = new.owner_id;
-    if new.owner_id is not null and exists (select 1 from public.trial_claims where owner_id = new.owner_id) then
-      raise exception 'This account has already used its free trial.';
-    end if;
-    if v_email is not null and exists (select 1 from public.trial_claims where lower(email) = v_email) then
-      raise exception 'This account has already used its free trial.';
-    end if;
-    insert into public.trial_claims (owner_id, email) values (new.owner_id, v_email);
-    return new;
-  end if;
-
-  if tg_op = 'UPDATE' then
-    if new.plan is distinct from old.plan
-       or new.trial_ends_at is distinct from old.trial_ends_at
-       or new.subscription_status is distinct from old.subscription_status
-       or new.pending_plan is distinct from old.pending_plan
-       or new.current_period_start is distinct from old.current_period_start
-       or new.current_period_end is distinct from old.current_period_end
-       or new.next_charge_at is distinct from old.next_charge_at
-       or new.cancel_at is distinct from old.cancel_at
-       or new.cancelled_at is distinct from old.cancelled_at
-       or new.recovery_deadline_at is distinct from old.recovery_deadline_at
-       or new.billing_anchor_day is distinct from old.billing_anchor_day
-       or new.billing_email is distinct from old.billing_email
-       or new.paystack_customer_code is distinct from old.paystack_customer_code
-       or new.has_reusable_payment_method is distinct from old.has_reusable_payment_method
-    then
-      raise exception 'Billing can only be changed by Brinset.';
-    end if;
-  end if;
-  return new;
-end;
-$$;
-
-drop trigger if exists businesses_guard_billing on public.businesses;
-create trigger businesses_guard_billing
-  before insert or update on public.businesses
-  for each row
-  execute function public.guard_business_billing();
+end
+$skip048guard$;
 
 create or replace function public.claim_billing_invoice(p_invoice_id uuid, p_lock_until timestamptz)
 returns setof public.billing_invoices

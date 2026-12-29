@@ -122,6 +122,35 @@ begin
     end loop;
   end if;
 
+  raise notice '--- trials longer than 14 days that are still open ---';
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'businesses' and column_name = 'trial_ends_at'
+  ) and exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'businesses' and column_name = 'created_at'
+  ) and exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'businesses' and column_name = 'current_period_end'
+  ) then
+    execute $q$
+      select count(*)::text
+      from public.businesses
+      where plan = 'trial'
+        and current_period_end is null
+        and trial_ends_at > now()
+        and trial_ends_at > created_at + interval '14 days' + interval '5 minutes'
+    $q$ into v_text;
+    raise notice 'open trials longer than 14 days from creation: %', v_text;
+  elsif exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'businesses' and column_name = 'trial_ends_at'
+  ) then
+    raise notice 'current_period_end is not installed yet. Long-trial count is skipped.';
+  end if;
+
+  raise notice '--- execution order ---';
+  raise notice 'This script changes nothing. Apply 048 once, then 049. billing_legacy_allowlist does not exist until 049. Insert allowlist rows only after 049, and only with independent payment evidence. Then, as service role, select public.apply_billing_legacy_allowlist(). Apply 050 after that. Do not replay 048 after 049. Do not call the allowlist function from 049 or 050.';
   raise notice '--- preflight finished. No data was changed. ---';
 end
 $preflight$;

@@ -21,7 +21,7 @@ export default async function PublicStorePage({
   const supabase = await createServerSupabase();
 
   const { data: business, error } = await supabase
-    .from("businesses")
+    .from("storefront_shops")
     .select("id, name, phone, category, slug, logo_url, instagram, tiktok, website, hero_url, store_headline, store_description, address")
     .eq("slug", slug)
     .maybeSingle();

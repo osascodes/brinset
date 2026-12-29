@@ -473,6 +473,37 @@ export function reconcileCheckoutPayment(input: {
   return "grant" as const;
 }
 
+function sameBillingInstant(left: string, right: string) {
+  const a = new Date(left).getTime();
+  const b = new Date(right).getTime();
+  return Number.isFinite(a) && Number.isFinite(b) && a === b;
+}
+
+// One subscribe payment may claim a null or already-lapsed period. A second
+// successful checkout must refund once that period is already in the future.
+// A renewal may claim only the period it was opened for. Timestamps are
+// compared as instants, not strings, because Postgres and Paystack do not
+// use one ISO spelling.
+export function subscriptionPeriodClaim(input: {
+  purpose: string;
+  observedPeriodEnd: string | null;
+  invoicePeriodStart: string | null;
+  nowIso: string;
+}) {
+  const observed = input.observedPeriodEnd ? new Date(input.observedPeriodEnd).getTime() : null;
+  const now = new Date(input.nowIso).getTime();
+  if (input.purpose === "renewal") {
+    if (input.invoicePeriodStart && input.observedPeriodEnd) {
+      return sameBillingInstant(input.invoicePeriodStart, input.observedPeriodEnd) ? "claim" as const : "refund" as const;
+    }
+    if (observed !== null && observed > now) return "refund" as const;
+    return "claim" as const;
+  }
+  if (input.purpose === "update_method") return "skip" as const;
+  if (observed !== null && observed > now) return "refund" as const;
+  return "claim" as const;
+}
+
 export function mayApplyReference(input: { ownsInvoice: boolean; ownsAttempt: boolean }) {
   return input.ownsInvoice || input.ownsAttempt;
 }

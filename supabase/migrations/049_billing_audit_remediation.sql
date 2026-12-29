@@ -2,14 +2,18 @@
 -- 048 marks every starter/pro row active. That plan value was writable without a
 -- payment. This migration does not treat plan alone as proof of payment.
 --
+-- Production order, and the only supported order:
+-- 1. Run supabase/diagnostics/billing_preflight.sql. It does not change data.
+-- 2. Apply 048_subscription_billing.sql once. Do not replay it after this file.
+-- 3. Apply this file. It creates public.billing_legacy_allowlist. The table does
+--    not exist before this file, so allowlist rows cannot be inserted first.
+-- 4. Insert a row only for a shop with independent payment evidence. Reason and
+--    evidence are required. A Starter or Pro label is not evidence.
+-- 5. As service role, after those inserts: select public.apply_billing_legacy_allowlist().
+-- This file does not call that function. Browser roles cannot call it.
 -- Unpaid starter/pro shops with no period and no paid subscribe/renewal invoice
 -- return to trial or trial_expired so they can check out. Existing products,
 -- sales, customers, and debts are not deleted or rewritten.
--- A shop is grandfathered only when public.billing_legacy_allowlist contains an
--- explicit reason and evidence, or a paid subscribe/renewal invoice exists.
--- Insert allowlist rows before applying this file if any shop must keep access
--- without an invoice. Afterward, service role can call
--- public.apply_billing_legacy_allowlist().
 --
 -- Apply 048 first. This file raises if 048 has not created subscription_status.
 
@@ -580,4 +584,5 @@ revoke all on function public.list_retry_billing_invoices(timestamptz, integer, 
 grant execute on function public.list_due_billing_businesses(timestamptz, integer, timestamptz, uuid) to service_role;
 grant execute on function public.list_retry_billing_invoices(timestamptz, integer, timestamptz, uuid) to service_role;
 
-select public.apply_billing_legacy_allowlist();
+-- Do not call apply_billing_legacy_allowlist() here. The allowlist is empty
+-- until an operator inserts verified rows after this file commits.
